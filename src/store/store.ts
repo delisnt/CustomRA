@@ -1,22 +1,26 @@
 import { create } from "zustand";
-import { Achievements, Achievement } from "../types";
+import {
+  Achievements,
+  ToastItem,
+  ToastSettings,
+  DEFAULT_TOAST_SETTINGS,
+} from "../types";
 
-export const useStore = create<Achievements>()((set) => ({
+type StoreState = Achievements & {
+  settings: ToastSettings;
+  setSettings: (settings: ToastSettings) => void;
+};
+
+export const useStore = create<StoreState>()((set) => ({
   queue: [],
   history: [],
-  add: (data: Achievement) =>
-    set((state) => ({
-      queue: [...state.queue, data],
-    })),
+  settings: DEFAULT_TOAST_SETTINGS,
+  add: (data: ToastItem) => set((state) => ({ queue: [...state.queue, data] })),
   pop: () =>
     set((state) => {
       if (state.queue.length === 0) return state;
-
       const [next, ...rest] = state.queue;
-
-      return {
-        queue: rest,
-        history: [...state.history, next],
-      };
+      return { queue: rest, history: [...state.history, next] };
     }),
+  setSettings: (settings) => set({ settings }),
 }));

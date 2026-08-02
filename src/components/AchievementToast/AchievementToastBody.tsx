@@ -1,5 +1,5 @@
 import { Achievement } from "../../types";
-import { checkTrophy } from "../../utils";
+import { checkTrophy } from "../../utils/utils";
 
 type AchievementBody = Pick<Achievement, "title" | "description" | "points">;
 

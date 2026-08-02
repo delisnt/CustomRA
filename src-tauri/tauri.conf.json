@@ -22,7 +22,9 @@
         "transparent": true,
         "decorations": false,
         "alwaysOnTop": true,
-        "shadow": false
+        "shadow": false,
+        "skipTaskbar": true
+
       }
     ],
     "security": {
