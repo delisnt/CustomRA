@@ -24,7 +24,6 @@
         "alwaysOnTop": true,
         "shadow": false,
         "skipTaskbar": true
-
       }
     ],
     "security": {

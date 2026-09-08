@@ -5,6 +5,7 @@ import { ToastSettings } from "../../types";
 type AchievementToastContainerProps = {
   children: React.ReactNode;
   settings?: ToastSettings;
+  disableEntryAnimation?: boolean; // true per anteprime statiche (es. Settings)
 };
 
 function getSlideDirection(position: ToastSettings["position"]) {
@@ -12,15 +13,15 @@ function getSlideDirection(position: ToastSettings["position"]) {
     case "top-left":
     case "bottom-left":
     case "left":
-      return { x: -400 }; // entra da sinistra
+      return { x: -400 };
     case "top-right":
     case "bottom-right":
     case "right":
-      return { x: 400 }; // entra da destra
+      return { x: 400 };
     case "top":
-      return { y: -400 }; // entra dall'alto
+      return { y: -400 };
     case "bottom":
-      return { y: 400 }; // entra dal basso
+      return { y: 400 };
     default:
       return { x: -400 };
   }
@@ -29,6 +30,7 @@ function getSlideDirection(position: ToastSettings["position"]) {
 function AchievementToastContainer({
   children,
   settings: overrideSettings,
+  disableEntryAnimation = false,
 }: AchievementToastContainerProps) {
   const storeSettings = useStore((state) => state.settings);
   const settings = overrideSettings ?? storeSettings;
@@ -43,10 +45,11 @@ function AchievementToastContainer({
 
   const offscreen = getSlideDirection(settings.position);
   const onscreen = "x" in offscreen ? { x: 0 } : { y: 0 };
+  const initialState = disableEntryAnimation ? onscreen : offscreen;
 
   return (
     <motion.div
-      initial={offscreen}
+      initial={initialState}
       animate={onscreen}
       exit={offscreen}
       transition={{ duration: 0.5 }}

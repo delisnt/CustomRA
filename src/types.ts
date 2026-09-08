@@ -20,6 +20,45 @@ export type GameStatusToastProps = Pick<
   "game_id" | "game_title" | "game_icon" | "unlocked" | "total"
 >;
 
+export type EmulatorKind = "retroarch" | "pcsx2" | "dolphin" | "custom";
+
+export type EmulatorConfig = {
+  id: string;
+  name: string;
+  logPath: string;
+  windowTitle: string; // usato per RetroArch/Dolphin (titolo fisso)
+  processName: string; // usato per PCSX2 (titolo finestra variabile)
+  kind: EmulatorKind;
+};
+
+export const EMULATOR_PRESETS: Pick<
+  EmulatorConfig,
+  "name" | "logPath" | "windowTitle" | "processName" | "kind"
+>[] = [
+  {
+    name: "RetroArch",
+    logPath: "C:\\RetroArch-Win64\\logs\\retroarch.log",
+    windowTitle: "RetroArch",
+    processName: "",
+    kind: "retroarch",
+  },
+  {
+    name: "PCSX2",
+    logPath: "C:\\Users\\%USERNAME%\\Documents\\PCSX2\\logs\\emuLog.txt",
+    windowTitle: "",
+    processName: "pcsx2",
+    kind: "pcsx2",
+  },
+  {
+    name: "Dolphin",
+    logPath:
+      "C:\\Users\\%USERNAME%\\AppData\\Roaming\\Dolphin Emulator\\Logs\\dolphin.log",
+    windowTitle: "Dolphin",
+    processName: "",
+    kind: "dolphin",
+  },
+];
+
 export type ToastPosition =
   | "top-left"
   | "top-right"
@@ -29,7 +68,10 @@ export type ToastPosition =
   | "bottom"
   | "left"
   | "right";
+export type ToastStyleKind = "classic" | "ps4" | "ps5" | "xbox360";
+
 export type ToastSettings = {
+  style: ToastStyleKind;
   position: ToastPosition;
   offsetX: number;
   offsetY: number;
@@ -42,6 +84,7 @@ export type ToastSettings = {
 };
 
 export const DEFAULT_TOAST_SETTINGS: ToastSettings = {
+  style: "classic",
   position: "top-left",
   offsetX: 8,
   offsetY: 8,

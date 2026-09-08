@@ -60,6 +60,21 @@ function ToastSettingsForm() {
           ))}
         </select>
       </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-sm font-semibold">Stile Toast</span>
+        <select
+          value={settings.style}
+          onChange={(e) =>
+            update("style", e.target.value as ToastSettings["style"])
+          }
+          className="border rounded px-2 py-1"
+        >
+          <option value="classic">Classico (personalizzabile)</option>
+          <option value="ps4">PlayStation 4</option>
+          <option value="ps5">PlayStation 5</option>
+          <option value="xbox360">Xbox 360</option>
+        </select>
+      </label>
 
       <hr />
 
@@ -98,23 +113,27 @@ function ToastSettingsForm() {
         />
       </label>
 
-      <label className="flex flex-col gap-1">
-        <span className="text-sm">Colore sfondo</span>
-        <input
-          type="color"
-          value={settings.backgroundColor}
-          onChange={(e) => update("backgroundColor", e.target.value)}
-        />
-      </label>
+      {settings.style === "classic" && (
+        <>
+          <label className="flex flex-col gap-1">
+            <span className="text-sm">Colore sfondo</span>
+            <input
+              type="color"
+              value={settings.backgroundColor}
+              onChange={(e) => update("backgroundColor", e.target.value)}
+            />
+          </label>
 
-      <label className="flex flex-col gap-1">
-        <span className="text-sm">Colore testo</span>
-        <input
-          type="color"
-          value={settings.textColor}
-          onChange={(e) => update("textColor", e.target.value)}
-        />
-      </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-sm">Colore testo</span>
+            <input
+              type="color"
+              value={settings.textColor}
+              onChange={(e) => update("textColor", e.target.value)}
+            />
+          </label>
+        </>
+      )}
 
       <label className="flex flex-col gap-1">
         <span className="text-sm">

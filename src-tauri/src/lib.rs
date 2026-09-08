@@ -1,15 +1,21 @@
-use tauri::{Emitter, AppHandle, Manager, PhysicalPosition, PhysicalSize};
-use tauri_plugin_store::StoreExt;
+use serde::{Deserialize, Serialize};
 use std::fs::File;
-use std::io::{BufReader, BufRead, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::thread;
 use std::time::Duration;
-use serde::{Serialize, Deserialize};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
+use tauri_plugin_store::StoreExt;
 use tokio::runtime::Runtime;
 use winapi::shared::minwindef::{BOOL, LPARAM};
-use winapi::shared::windef::{HWND, RECT, POINT};
-use winapi::um::winuser::{EnumWindows, GetClientRect, ClientToScreen, GetWindowTextW, IsWindowVisible};
-
+use winapi::shared::windef::{HWND, POINT, RECT};
+use winapi::um::handleapi::CloseHandle;
+use winapi::um::processthreadsapi::OpenProcess;
+use winapi::um::psapi::GetModuleBaseNameW;
+use winapi::um::winnt::{PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
+use winapi::um::winuser::GetWindowThreadProcessId;
+use winapi::um::winuser::{
+    ClientToScreen, EnumWindows, GetClientRect, GetWindowTextW, IsWindowVisible,
+};
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Achievement {
@@ -27,6 +33,18 @@ struct GameExtendedResponse {
     title: String,
     #[serde(rename = "ImageIcon")]
     image_icon: String,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct UserProgressResponse {
+    #[serde(rename = "Title")]
+    title: String,
+    #[serde(rename = "ImageIcon")]
+    image_icon: String,
+    #[serde(rename = "NumAchievements")]
+    num_achievements: u32,
+    #[serde(rename = "NumAwardedToUser")]
+    num_awarded_to_user: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -68,6 +86,26 @@ pub struct AppState {
     pub username: Mutex<Option<String>>,
 }
 
+/// Configurazione di un singolo emulatore: percorso del log da leggere
+/// e titolo (parziale) della finestra da agganciare per l'overlay.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct EmulatorConfig {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "logPath")]
+    pub log_path: String,
+    #[serde(rename = "windowTitle")]
+    pub window_title: String,
+    #[serde(rename = "processName", default)]
+    pub process_name: String,
+    #[serde(default = "default_kind")]
+    pub kind: String,
+}
+
+fn default_kind() -> String {
+    "retroarch".into()
+}
+
 // 1. Struct coerente per la ricerca
 struct SearchData {
     target_title: String,
@@ -77,7 +115,9 @@ struct SearchData {
 // 2. Callback pulita: deve solo trovare l'HWND
 unsafe extern "system" fn enum_window_callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
     let data = &mut *(lparam as *mut SearchData);
-    if IsWindowVisible(hwnd) == 0 { return 1; }
+    if IsWindowVisible(hwnd) == 0 {
+        return 1;
+    }
 
     let mut buffer: [u16; 512] = [0; 512];
     let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
@@ -91,23 +131,34 @@ unsafe extern "system" fn enum_window_callback(hwnd: HWND, lparam: LPARAM) -> BO
     1
 }
 
-// 3. Funzione che restituisce il RECT di RetroArch
-fn get_retroarch_client_rect() -> Option<RECT> {
+fn get_emulator_client_rect(window_title: &str) -> Option<RECT> {
     let mut data = SearchData {
-        target_title: "RetroArch".to_string(),
+        target_title: window_title.to_string(),
         found_hwnd: None,
     };
     unsafe {
-        EnumWindows(Some(enum_window_callback), &mut data as *mut SearchData as LPARAM);
+        EnumWindows(
+            Some(enum_window_callback),
+            &mut data as *mut SearchData as LPARAM,
+        );
         if let Some(hwnd) = data.found_hwnd {
-            let mut client_rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            let mut client_rect = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
             if GetClientRect(hwnd, &mut client_rect) != 0 {
-                let mut top_left = POINT { x: client_rect.left, y: client_rect.top };
-                let mut bottom_right = POINT { x: client_rect.right, y: client_rect.bottom };
-
+                let mut top_left = POINT {
+                    x: client_rect.left,
+                    y: client_rect.top,
+                };
+                let mut bottom_right = POINT {
+                    x: client_rect.right,
+                    y: client_rect.bottom,
+                };
                 ClientToScreen(hwnd, &mut top_left);
                 ClientToScreen(hwnd, &mut bottom_right);
-
                 return Some(RECT {
                     left: top_left.x,
                     top: top_left.y,
@@ -121,7 +172,12 @@ fn get_retroarch_client_rect() -> Option<RECT> {
 }
 
 #[tauri::command]
-fn save_credentials(app: AppHandle, state: tauri::State<AppState>, api_key: String, username: String) -> Result<(), String> {
+fn save_credentials(
+    app: AppHandle,
+    state: tauri::State<AppState>,
+    api_key: String,
+    username: String,
+) -> Result<(), String> {
     *state.api_key.lock().unwrap() = Some(api_key.clone());
     *state.username.lock().unwrap() = Some(username.clone());
 
@@ -139,16 +195,49 @@ fn get_credentials(state: tauri::State<AppState>) -> (Option<String>, Option<Str
     let username = state.username.lock().unwrap().clone();
     (api_key, username)
 }
-// 4. Sincronizza posizione/dimensione dell'overlay con la finestra di RetroArch.
-// Ritorna true se RetroArch è stato trovato, false altrimenti.
-fn sync_overlay_position(app: &AppHandle) -> bool {
-    if let Some(rect) = get_retroarch_client_rect() { 
+
+#[tauri::command]
+fn save_emulators(app: AppHandle, emulators: Vec<EmulatorConfig>) -> Result<(), String> {
+    let store = app.store("emulators.json").map_err(|e| e.to_string())?;
+    store.set("emulators", serde_json::json!(emulators));
+    store.save().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn get_emulators(app: AppHandle) -> Result<Vec<EmulatorConfig>, String> {
+    let store = app.store("emulators.json").map_err(|e| e.to_string())?;
+    let emulators = store
+        .get("emulators")
+        .and_then(|v| serde_json::from_value::<Vec<EmulatorConfig>>(v.clone()).ok())
+        .unwrap_or_else(|| {
+            vec![EmulatorConfig {
+                id: "default-retroarch".into(),
+                name: "RetroArch".into(),
+                log_path: "C:\\RetroArch-Win64\\logs\\retroarch.log".into(),
+                window_title: "RetroArch".into(),
+                process_name: "".into(),
+                kind: "retroarch".into(),
+            }]
+        });
+    Ok(emulators)
+}
+
+fn sync_overlay_position(app: &AppHandle, window_title: &str, process_name: &str) -> bool {
+    let rect = if !process_name.is_empty() {
+        get_client_rect_by_process(process_name)
+    } else {
+        get_emulator_client_rect(window_title)
+    };
+
+    if let Some(rect) = rect {
         if let Some(window) = app.get_webview_window("overlay") {
             let _ = window.set_position(PhysicalPosition::new(rect.left, rect.top));
             let w = (rect.right - rect.left) as u32;
             let h = (rect.bottom - rect.top) as u32;
             let _ = window.set_size(PhysicalSize::new(w, h));
             let _ = window.show();
+            let _ = window.set_focus();
         }
         true
     } else {
@@ -156,14 +245,6 @@ fn sync_overlay_position(app: &AppHandle) -> bool {
             let _ = window.hide();
         }
         false
-    }
-}
-
-// 5. Thread che tiene l'overlay agganciato a RetroArch mentre è aperto
-fn track_retroarch_window(app: AppHandle) {
-    loop {
-        sync_overlay_position(&app);
-        thread::sleep(Duration::from_millis(500));
     }
 }
 
@@ -177,24 +258,21 @@ fn parse_game_loaded(line: &str) -> Option<u32> {
         .ok()
 }
 
-fn parse_progress(line: &str) -> Option<(u32, u32)> {
-    // "[INFO] [RCHEEVOS] Hai 0 di 36 obiettivi sbloccati"
-    // gestisce anche l'eventuale variante inglese
-    let nums: Vec<u32> = line
-        .split_whitespace()
-        .filter_map(|w| w.parse::<u32>().ok())
-        .collect();
-
-    if nums.len() >= 2 {
-        Some((nums[0], nums[1]))
-    } else {
-        None
-    }
-}
-
-fn watch_log(app: AppHandle, _path: &str) {
-    let log_path = "C:\\RetroArch-Win64\\logs\\retroarch.log";
-    let f = File::open(log_path).expect("Impossibile aprire il file log");
+/// Legge in continuo il file di log di UN emulatore ed emette gli eventi
+/// verso l'overlay. Ogni emulatore configurato ha il proprio thread.
+fn watch_log(
+    app: AppHandle,
+    log_path: String,
+    window_title: String,
+    process_name: String,
+    kind: String,
+) {
+    let f = match File::open(&log_path) {
+        Ok(f) => f,
+        Err(e) => {
+            return;
+        }
+    };
     let mut reader = BufReader::new(f);
     let rt = Runtime::new().unwrap();
 
@@ -206,16 +284,11 @@ fn watch_log(app: AppHandle, _path: &str) {
         let mut line = String::new();
         match reader.read_line(&mut line) {
             Ok(0) => {
-                // Nessun nuovo dato: controlla se il file è stato troncato/ricreato
-                if let Ok(metadata) = std::fs::metadata(log_path) {
+                if let Ok(metadata) = std::fs::metadata(&log_path) {
                     if let Ok(current_pos) = reader.stream_position() {
                         if metadata.len() < current_pos {
-                            println!("DEBUG: log troncato/ricreato, riapro il file da capo");
-                            if let Ok(new_f) = File::open(log_path) {
+                            if let Ok(new_f) = File::open(&log_path) {
                                 reader = BufReader::new(new_f);
-                                // NB: qui parte dall'inizio del nuovo file, non dalla fine,
-                                // per non perdere le righe "Game loaded" che potrebbero
-                                // essere già state scritte prima che ce ne accorgessimo
                             }
                         }
                     }
@@ -223,56 +296,118 @@ fn watch_log(app: AppHandle, _path: &str) {
                 thread::sleep(Duration::from_millis(500));
                 continue;
             }
-            Ok(bytes) => {
-                let _ = bytes; // silenzia unused warning se non lo usi altrove
-                println!("DEBUG RAW LINE: {}", line.trim());
-
-                // --- Rilevamento gioco avviato ---
+            Ok(_) => {
+                // "Game X loaded" ha lo stesso formato su RetroArch e PCSX2
                 if line.contains("loaded") && line.contains("Game ") {
                     if let Some(id) = parse_game_loaded(&line) {
                         pending_game_id = Some(id);
                     }
                 }
 
-                // --- Rilevamento conteggio obiettivi ---
-                    if line.contains("obiettivi sbloccati") || line.contains("achievements unlocked") {
-                        if let (Some(game_id), Some((unlocked, total))) =
-                            (pending_game_id, parse_progress(&line))
-                        {
-                            let state = app.state::<AppState>();
-                            let api_key = state.api_key.lock().unwrap().clone().unwrap_or_default();
-                            let username = state.username.lock().unwrap().clone().unwrap_or_default();
+                // --- Stato gioco / totale achievement (formato diverso per emulatore) ---
+                match kind.as_str() {
+                    "pcsx2" => {
+                        if line.contains("achievements active") {
+                            if let Some(game_id) = pending_game_id {
+                                let state = app.state::<AppState>();
+                                let api_key =
+                                    state.api_key.lock().unwrap().clone().unwrap_or_default();
+                                let username =
+                                    state.username.lock().unwrap().clone().unwrap_or_default();
 
-                            let (game_title, game_icon) = if api_key.is_empty() || username.is_empty() {
-                                eprintln!("Credenziali RA non impostate, salto il recupero dettagli gioco");
-                                (format!("Game {}", game_id), String::new())
-                            } else {
-                                match rt.block_on(get_game_details(game_id, &api_key, &username)) {
-                                    Ok((title, icon)) => (title, icon),
-                                    Err(e) => {
-                                        eprintln!("Errore recupero dettagli gioco: {}", e);
-                                        (format!("Game {}", game_id), String::new())
+                                let (game_title, game_icon, unlocked, total) = if api_key.is_empty()
+                                    || username.is_empty()
+                                {
+                                    eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
+                                    (format!("Game {}", game_id), String::new(), 0, 0)
+                                } else {
+                                    match rt
+                                        .block_on(get_game_progress(game_id, &api_key, &username))
+                                    {
+                                        Ok((title, icon, awarded, total)) => {
+                                            (title, icon, awarded, total)
+                                        }
+                                        Err(e) => {
+                                            eprintln!("Errore recupero progresso gioco: {}", e);
+                                            (format!("Game {}", game_id), String::new(), 0, 0)
+                                        }
                                     }
-                                }
-                            };
+                                };
 
-                            let status = GameStatus { game_id, game_title, game_icon, unlocked, total };
-                            let _ = app.emit("game-loaded", status);
-                            pending_game_id = None;
+                                sync_overlay_position(&app, &window_title, &process_name);
+
+                                let status = GameStatus {
+                                    game_id,
+                                    game_title,
+                                    game_icon,
+                                    unlocked,
+                                    total,
+                                };
+                                let _ = app.emit("game-loaded", status);
+                                pending_game_id = None;
+                            }
                         }
                     }
-                // --- Achievement sbloccato ---
+                    _ => {
+                        // RetroArch (default)
+                        if line.contains("obiettivi sbloccati")
+                            || line.contains("achievements unlocked")
+                        {
+                            if let Some(game_id) = pending_game_id {
+                                let state = app.state::<AppState>();
+                                let api_key =
+                                    state.api_key.lock().unwrap().clone().unwrap_or_default();
+                                let username =
+                                    state.username.lock().unwrap().clone().unwrap_or_default();
+                                let (game_title, game_icon, unlocked, total) =
+                                    if api_key.is_empty() || username.is_empty() {
+                                        (format!("Game {}", game_id), String::new(), 0, 0)
+                                    } else {
+                                        match rt.block_on(get_game_progress(
+                                            game_id, &api_key, &username,
+                                        )) {
+                                            Ok((title, icon, awarded, total)) => {
+                                                (title, icon, awarded, total)
+                                            }
+                                            Err(_) => {
+                                                (format!("Game {}", game_id), String::new(), 0, 0)
+                                            }
+                                        }
+                                    };
+
+                                sync_overlay_position(&app, &window_title, &process_name);
+
+                                let status = GameStatus {
+                                    game_id,
+                                    game_title,
+                                    game_icon,
+                                    unlocked,
+                                    total,
+                                };
+                                let _ = app.emit("game-loaded", status);
+                                pending_game_id = None;
+                            }
+                        }
+                    }
+                }
+
+                // --- Sblocco achievement: stesso formato per entrambi ---
                 if line.contains("Awarding achievement") {
                     if let Some(id) = find_id(&line) {
-                        sync_overlay_position(&app);
+                        sync_overlay_position(&app, &window_title, &process_name);
 
-                        let  api_key = std::env::var("RA_API_KEY").unwrap_or_default();
-                        let username = std::env::var("RA_USERNAME").unwrap_or_default();
+                        let state = app.state::<AppState>();
+                        let api_key = state.api_key.lock().unwrap().clone().unwrap_or_default();
+                        let username = state.username.lock().unwrap().clone().unwrap_or_default();
 
-                        if api_key.is_empty() || username.is_empty() {
-                            eprintln!("RA_API_KEY o RA_USERNAME non impostate, salto la chiamata API");
-                        } else if let Ok(result) = rt.block_on(get_achievement(id, &api_key, &username)) {
-                            let _ = app.emit("achievement-sent", result);
+                        if !api_key.is_empty() && !username.is_empty() {
+                            if let Ok(result) =
+                                rt.block_on(get_achievement(id, &api_key, &username))
+                            {
+                                let _ = app.emit("achievement-sent", result);
+                            }
+                        } else {
+                            eprintln!("Credenziali RA non impostate, salto il recupero dettagli achievement");
                         }
                     }
                 }
@@ -295,17 +430,115 @@ fn find_id(line: &str) -> Option<u32> {
         .ok()
 }
 
-async fn get_game_details(game_id: u32, api_key: &str, user: &str) -> Result<(String, String), String> {
+struct ProcessSearchData {
+    target_process: String, // lowercase, es. "pcsx2-qt.exe"
+    found_hwnd: Option<HWND>,
+}
+
+fn get_process_name(hwnd: HWND) -> Option<String> {
+    unsafe {
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 {
+            return None;
+        }
+
+        let handle = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+
+        let mut buffer: [u16; 260] = [0; 260];
+        let len = GetModuleBaseNameW(
+            handle,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr(),
+            buffer.len() as u32,
+        );
+        CloseHandle(handle);
+
+        if len == 0 {
+            return None;
+        }
+
+        Some(String::from_utf16_lossy(&buffer[..len as usize]))
+    }
+}
+
+unsafe extern "system" fn enum_window_by_process_callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let data = &mut *(lparam as *mut ProcessSearchData);
+    if IsWindowVisible(hwnd) == 0 {
+        return 1;
+    }
+
+    if let Some(proc_name) = get_process_name(hwnd) {
+        if proc_name.to_lowercase().contains(&data.target_process) {
+            data.found_hwnd = Some(hwnd);
+            return 0;
+        }
+    }
+    1
+}
+fn get_client_rect_by_process(process_name: &str) -> Option<RECT> {
+    let mut data = ProcessSearchData {
+        target_process: process_name.to_lowercase(),
+        found_hwnd: None,
+    };
+    unsafe {
+        EnumWindows(
+            Some(enum_window_by_process_callback),
+            &mut data as *mut ProcessSearchData as LPARAM,
+        );
+        if let Some(hwnd) = data.found_hwnd {
+            let mut client_rect = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if GetClientRect(hwnd, &mut client_rect) != 0 {
+                let mut top_left = POINT {
+                    x: client_rect.left,
+                    y: client_rect.top,
+                };
+                let mut bottom_right = POINT {
+                    x: client_rect.right,
+                    y: client_rect.bottom,
+                };
+                ClientToScreen(hwnd, &mut top_left);
+                ClientToScreen(hwnd, &mut bottom_right);
+                return Some(RECT {
+                    left: top_left.x,
+                    top: top_left.y,
+                    right: bottom_right.x,
+                    bottom: bottom_right.y,
+                });
+            }
+        }
+    }
+    None
+}
+
+async fn get_game_progress(
+    game_id: u32,
+    api_key: &str,
+    user: &str,
+) -> Result<(String, String, u32, u32), String> {
     let url = format!(
-        "https://retroachievements.org/API/API_GetGameExtended.php?z={}&y={}&i={}",
-        user, api_key, game_id
+        "https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?z={}&y={}&u={}&g={}",
+        user, api_key, user, game_id
     );
     let response = reqwest::get(url).await.map_err(|e| e.to_string())?;
-    let data: GameExtendedResponse = response.json().await.map_err(|e| e.to_string())?;
+    let data: UserProgressResponse = response.json().await.map_err(|e| e.to_string())?;
 
     let icon_url = format!("https://media.retroachievements.org{}", data.image_icon);
 
-    Ok((data.title, icon_url))
+    Ok((
+        data.title,
+        icon_url,
+        data.num_awarded_to_user,
+        data.num_achievements,
+    ))
 }
 
 async fn get_achievement(id: u32, api_key: &str, user: &str) -> Result<Achievement, String> {
@@ -336,27 +569,34 @@ fn simulate_game_status(app: AppHandle, status: GameStatus) {
     let _ = app.emit("game-loaded", status);
 }
 
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             simulate_achievement,
             simulate_game_status,
             save_credentials,
-            get_credentials
+            get_credentials,
+            save_emulators,
+            get_emulators
         ])
         .setup(|app| {
-            // carica le credenziali salvate su disco nello state in memoria, all'avvio
             let store = app.store("credentials.json")?;
             let state = app.state::<AppState>();
 
-            if let Some(api_key) = store.get("api_key").and_then(|v| v.as_str().map(String::from)) {
+            if let Some(api_key) = store
+                .get("api_key")
+                .and_then(|v| v.as_str().map(String::from))
+            {
                 *state.api_key.lock().unwrap() = Some(api_key);
             }
-            if let Some(username) = store.get("username").and_then(|v| v.as_str().map(String::from)) {
+            if let Some(username) = store
+                .get("username")
+                .and_then(|v| v.as_str().map(String::from))
+            {
                 *state.username.lock().unwrap() = Some(username);
             }
 
@@ -365,15 +605,32 @@ pub fn run() {
                 let _ = overlay.set_skip_taskbar(true);
             }
 
-            let handle = app.handle().clone();
-            thread::spawn(move || {
-                watch_log(handle, "");
-            });
-
-            let handle_tracking = app.handle().clone();
-            thread::spawn(move || {
-                track_retroarch_window(handle_tracking);
-            });
+            let emu_store = app.store("emulators.json")?;
+            let emulators: Vec<EmulatorConfig> = emu_store
+                .get("emulators")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_else(|| {
+                    vec![EmulatorConfig {
+                        id: "default-retroarch".into(),
+                        name: "RetroArch".into(),
+                        log_path: "C:\\RetroArch-Win64\\logs\\retroarch.log".into(),
+                        window_title: "RetroArch".into(),
+                        process_name: "".into(),
+                        kind: "retroarch".into(),
+                    }]
+                });
+            for emulator in emulators {
+                let handle = app.handle().clone();
+                thread::spawn(move || {
+                    watch_log(
+                        handle,
+                        emulator.log_path,
+                        emulator.window_title,
+                        emulator.process_name,
+                        emulator.kind,
+                    );
+                });
+            }
 
             Ok(())
         })

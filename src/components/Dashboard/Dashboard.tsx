@@ -3,8 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { achievements } from "../../mocks";
 import { GameStatus } from "../../types";
-import CredentialsForm from "../CredentialsForm/CredentialsForm";
-import ToastSettingsForm from "../ToastSettingsForm/ToastSettingsForm";
 import Sidebar from "../Sidebar/Sidebar";
 import SettingsPage from "../../pages/SettingsPage";
 

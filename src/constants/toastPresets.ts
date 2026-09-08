@@ -4,6 +4,7 @@ export const TOAST_PRESETS: ToastPreset[] = [
   {
     name: "Classico",
     settings: {
+      style: "classic",
       position: "top-left",
       offsetX: 8,
       offsetY: 8,
@@ -18,6 +19,7 @@ export const TOAST_PRESETS: ToastPreset[] = [
   {
     name: "Neon",
     settings: {
+      style: "classic",
       position: "top-right",
       offsetX: 12,
       offsetY: 12,
@@ -32,6 +34,7 @@ export const TOAST_PRESETS: ToastPreset[] = [
   {
     name: "Minimal",
     settings: {
+      style: "classic",
       position: "bottom-right",
       offsetX: 16,
       offsetY: 16,
@@ -46,6 +49,7 @@ export const TOAST_PRESETS: ToastPreset[] = [
   {
     name: "Retro CRT",
     settings: {
+      style: "classic",
       position: "bottom-left",
       offsetX: 10,
       offsetY: 10,
