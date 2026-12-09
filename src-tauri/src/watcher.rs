@@ -303,6 +303,12 @@ fn is_game_completed(status: &GameStatus) -> bool {
     status.total > 0 && status.unlocked >= status.total
 }
 
+/// Vero se il log segnala un gioco diverso da quello attivo: in quel caso il
+/// vecchio stato non deve essere usato per gli achievement del nuovo gioco.
+fn is_new_game(active: Option<&GameStatus>, game_id: u32) -> bool {
+    active.is_some_and(|status| status.game_id != game_id)
+}
+
 /// Vero se l'id e' gia' stato gestito: evita toast e incrementi doppi quando
 /// il file viene riletto da capo. Ricorda solo gli ultimi `RECENT_AWARD_LIMIT`.
 fn already_awarded(recent: &mut VecDeque<u32>, id: u32) -> bool {
@@ -401,6 +407,10 @@ fn watch_log(
                 // "Game X loaded" ha lo stesso formato su RetroArch e PCSX2
                 if line.contains("loaded") && line.contains("Game ") {
                     if let Some((id, hardcore)) = parse_game_loaded(&line) {
+                        if is_new_game(active_status.as_ref(), id) {
+                            active_status = None;
+                            hide_overlay(&app);
+                        }
                         pending_game_id = Some(id);
                         pending_hardcore = hardcore;
                     }
@@ -448,14 +458,17 @@ fn watch_log(
                             // Il log e' la fonte autorevole dello sblocco: aggiorna
                             // subito il contatore, anche se la chiamata API per i
                             // dettagli dovesse fallire.
-                            if let Some(status) = active_status.as_mut() {
+                            let completed_status = if let Some(status) = active_status.as_mut() {
                                 let incremented = increment_unlocked(status);
                                 let _ = app.emit(GAME_PROGRESS_EVENT, status.clone());
-                                // Ultimo obiettivo: il gioco è completato.
                                 if incremented && is_game_completed(status) {
-                                    let _ = app.emit(GAME_COMPLETED_EVENT, status.clone());
+                                    Some(status.clone())
+                                } else {
+                                    None
                                 }
-                            }
+                            } else {
+                                None
+                            };
 
                             let (api_key, username) = current_credentials(&app);
 
@@ -487,6 +500,12 @@ fn watch_log(
                                     "error",
                                     "Credenziali RetroAchievements non impostate".into(),
                                 );
+                            }
+
+                            // Dopo achievement-sent: il completamento non deve
+                            // comparire prima dell'ultimo achievement.
+                            if let Some(status) = completed_status {
+                                let _ = app.emit(GAME_COMPLETED_EVENT, status);
                             }
                         }
                     }
@@ -684,6 +703,14 @@ mod tests {
         assert!(is_game_completed(&game_status(10, 10)));
         assert!(!is_game_completed(&game_status(9, 10)));
         assert!(!is_game_completed(&game_status(0, 0)));
+    }
+
+    #[test]
+    fn riconosce_un_gioco_diverso() {
+        let status = game_status(0, 10);
+        assert!(!is_new_game(Some(&status), 4033));
+        assert!(is_new_game(Some(&status), 1));
+        assert!(!is_new_game(None, 4033));
     }
 
     #[test]

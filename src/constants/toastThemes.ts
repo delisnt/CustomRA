@@ -30,9 +30,9 @@ export const ACHIEVEMENT_THEMES: Record<ToastStyleKind, AchievementTheme> = {
     body: "flex flex-col justify-center",
     label: null,
     labelClass: "",
-    titleClass: "text-sm",
+    titleClass: "text-[1em]",
     metaClass: "flex flex-col",
-    descriptionClass: "text-xs truncate",
+    descriptionClass: "text-[0.85em] truncate",
     pointsFirst: false,
     pointsWrapperClass: "flex items-center gap-1",
     pointsMode: "trophy+points",
@@ -121,8 +121,8 @@ export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
     label: () => null,
     labelClass: "",
     hardcoreClass: HARDCORE_BADGE,
-    titleClass: "text-sm",
-    subtitleClass: "text-xs truncate",
+    titleClass: "text-[1em]",
+    subtitleClass: "text-[0.85em] truncate",
     title: (gameTitle, completed) =>
       completed ? `${gameTitle} completato!` : gameTitle,
     subtitle: (unlocked, total, completed) =>
