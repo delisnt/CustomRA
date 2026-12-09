@@ -196,8 +196,76 @@ fn get_credentials(state: tauri::State<AppState>) -> (Option<String>, Option<Str
     (api_key, username)
 }
 
+fn default_emulators() -> Vec<EmulatorConfig> {
+    vec![EmulatorConfig {
+        id: "default-retroarch".into(),
+        name: "RetroArch".into(),
+        log_path: "C:\\RetroArch-Win64\\logs\\retroarch.log".into(),
+        window_title: "RetroArch".into(),
+        process_name: "".into(),
+        kind: "retroarch".into(),
+    }]
+}
+
+/// Espande le variabili d'ambiente in stile Windows (`%USERNAME%`, `%APPDATA%`...).
+/// Serve perche' i preset dei percorsi le usano, ma `File::open` non le espande:
+/// senza questo passaggio PCSX2 e Dolphin puntavano a un file inesistente.
+fn expand_env_vars(input: &str) -> String {
+    let mut expanded = String::with_capacity(input.len());
+    let mut rest = input;
+
+    while let Some(start) = rest.find('%') {
+        expanded.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+
+        match after.find('%') {
+            Some(end) => {
+                let name = &after[..end];
+                match std::env::var(name) {
+                    Ok(value) if !name.is_empty() => expanded.push_str(&value),
+                    // Variabile sconosciuta: lasciala com'era, e' piu' utile di un path vuoto.
+                    _ => {
+                        expanded.push('%');
+                        expanded.push_str(name);
+                        expanded.push('%');
+                    }
+                }
+                rest = &after[end + 1..];
+            }
+            // Percentuale isolata a fine stringa.
+            None => {
+                expanded.push_str(&rest[start..]);
+                rest = "";
+            }
+        }
+    }
+
+    expanded.push_str(rest);
+    expanded
+}
+
+fn load_emulators(app: &AppHandle) -> Result<Vec<EmulatorConfig>, String> {
+    let store = app.store("emulators.json").map_err(|e| e.to_string())?;
+    let mut emulators = store
+        .get("emulators")
+        .and_then(|v| serde_json::from_value::<Vec<EmulatorConfig>>(v.clone()).ok())
+        .unwrap_or_else(default_emulators);
+
+    for emulator in &mut emulators {
+        emulator.log_path = expand_env_vars(&emulator.log_path);
+    }
+
+    Ok(emulators)
+}
+
 #[tauri::command]
-fn save_emulators(app: AppHandle, emulators: Vec<EmulatorConfig>) -> Result<(), String> {
+fn save_emulators(app: AppHandle, mut emulators: Vec<EmulatorConfig>) -> Result<(), String> {
+    // Salva i percorsi gia' espansi, cosi' quello che si vede nel form e'
+    // quello che verra' aperto davvero.
+    for emulator in &mut emulators {
+        emulator.log_path = expand_env_vars(&emulator.log_path);
+    }
+
     let store = app.store("emulators.json").map_err(|e| e.to_string())?;
     store.set("emulators", serde_json::json!(emulators));
     store.save().map_err(|e| e.to_string())?;
@@ -206,21 +274,7 @@ fn save_emulators(app: AppHandle, emulators: Vec<EmulatorConfig>) -> Result<(), 
 
 #[tauri::command]
 fn get_emulators(app: AppHandle) -> Result<Vec<EmulatorConfig>, String> {
-    let store = app.store("emulators.json").map_err(|e| e.to_string())?;
-    let emulators = store
-        .get("emulators")
-        .and_then(|v| serde_json::from_value::<Vec<EmulatorConfig>>(v.clone()).ok())
-        .unwrap_or_else(|| {
-            vec![EmulatorConfig {
-                id: "default-retroarch".into(),
-                name: "RetroArch".into(),
-                log_path: "C:\\RetroArch-Win64\\logs\\retroarch.log".into(),
-                window_title: "RetroArch".into(),
-                process_name: "".into(),
-                kind: "retroarch".into(),
-            }]
-        });
-    Ok(emulators)
+    load_emulators(&app)
 }
 
 fn sync_overlay_position(app: &AppHandle, window_title: &str, process_name: &str) -> bool {
@@ -258,6 +312,41 @@ fn parse_game_loaded(line: &str) -> Option<u32> {
         .ok()
 }
 
+/// Riga che segnala l'avvio del tracciamento achievement. Il formato dipende
+/// dall'emulatore: PCSX2 usa "achievements active", RetroArch le altre.
+fn is_progress_trigger(kind: &str, line: &str) -> bool {
+    match kind {
+        "pcsx2" => line.contains("achievements active"),
+        _ => line.contains("obiettivi sbloccati") || line.contains("achievements unlocked"),
+    }
+}
+
+/// Apre il log posizionandosi in fondo: all'avvio non vogliamo rileggere tutto
+/// lo storico del file.
+fn open_log_at_end(log_path: &str) -> Option<BufReader<File>> {
+    let file = File::open(log_path).ok()?;
+    let mut reader = BufReader::new(file);
+    reader.seek(SeekFrom::End(0)).ok()?;
+    Some(reader)
+}
+
+fn reopen_from_start(log_path: &str) -> Option<BufReader<File>> {
+    File::open(log_path).ok().map(BufReader::new)
+}
+
+/// Aspetta che il file di log compaia. Blocca il thread del watcher, che e'
+/// dedicato all'emulatore: meglio un thread in attesa che un thread morto.
+fn wait_for_log(log_path: &str) -> BufReader<File> {
+    eprintln!("Log '{}' non disponibile: attendo che compaia", log_path);
+    loop {
+        if let Some(reader) = open_log_at_end(log_path) {
+            eprintln!("Log '{}' trovato, avvio il monitoraggio", log_path);
+            return reader;
+        }
+        thread::sleep(Duration::from_secs(2));
+    }
+}
+
 /// Legge in continuo il file di log di UN emulatore ed emette gli eventi
 /// verso l'overlay. Ogni emulatore configurato ha il proprio thread.
 fn watch_log(
@@ -267,16 +356,18 @@ fn watch_log(
     process_name: String,
     kind: String,
 ) {
-    let f = match File::open(&log_path) {
-        Ok(f) => f,
+    let rt = match Runtime::new() {
+        Ok(rt) => rt,
         Err(e) => {
+            eprintln!("Runtime async non disponibile per '{}': {}", log_path, e);
             return;
         }
     };
-    let mut reader = BufReader::new(f);
-    let rt = Runtime::new().unwrap();
 
-    reader.seek(SeekFrom::End(0)).unwrap();
+    // Se il log non esiste ancora (emulatore mai avviato o percorso sbagliato)
+    // aspettiamo che compaia: prima il thread moriva in silenzio e l'app restava
+    // senza watcher fino al riavvio.
+    let mut reader = wait_for_log(&log_path);
 
     let mut pending_game_id: Option<u32> = None;
 
@@ -284,13 +375,19 @@ fn watch_log(
         let mut line = String::new();
         match reader.read_line(&mut line) {
             Ok(0) => {
-                if let Ok(metadata) = std::fs::metadata(&log_path) {
-                    if let Ok(current_pos) = reader.stream_position() {
-                        if metadata.len() < current_pos {
-                            if let Ok(new_f) = File::open(&log_path) {
-                                reader = BufReader::new(new_f);
+                match std::fs::metadata(&log_path) {
+                    Ok(metadata) => {
+                        let position = reader.stream_position().unwrap_or(0);
+                        if metadata.len() < position {
+                            // Log ruotato o troncato: riparti dall'inizio.
+                            if let Some(fresh) = reopen_from_start(&log_path) {
+                                reader = fresh;
                             }
                         }
+                    }
+                    // File sparito (emulatore chiuso): aspetta che ricompaia.
+                    Err(_) => {
+                        reader = wait_for_log(&log_path);
                     }
                 }
                 thread::sleep(Duration::from_millis(500));
@@ -305,89 +402,39 @@ fn watch_log(
                 }
 
                 // --- Stato gioco / totale achievement (formato diverso per emulatore) ---
-                match kind.as_str() {
-                    "pcsx2" => {
-                        if line.contains("achievements active") {
-                            if let Some(game_id) = pending_game_id {
-                                let state = app.state::<AppState>();
-                                let api_key =
-                                    state.api_key.lock().unwrap().clone().unwrap_or_default();
-                                let username =
-                                    state.username.lock().unwrap().clone().unwrap_or_default();
+                if is_progress_trigger(&kind, &line) {
+                    if let Some(game_id) = pending_game_id {
+                        let state = app.state::<AppState>();
+                        let api_key = state.api_key.lock().unwrap().clone().unwrap_or_default();
+                        let username = state.username.lock().unwrap().clone().unwrap_or_default();
 
-                                let (game_title, game_icon, unlocked, total) = if api_key.is_empty()
-                                    || username.is_empty()
-                                {
-                                    eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
-                                    (format!("Game {}", game_id), String::new(), 0, 0)
-                                } else {
-                                    match rt
-                                        .block_on(get_game_progress(game_id, &api_key, &username))
-                                    {
-                                        Ok((title, icon, awarded, total)) => {
-                                            (title, icon, awarded, total)
-                                        }
-                                        Err(e) => {
-                                            eprintln!("Errore recupero progresso gioco: {}", e);
-                                            (format!("Game {}", game_id), String::new(), 0, 0)
-                                        }
+                        let (game_title, game_icon, unlocked, total) =
+                            if api_key.is_empty() || username.is_empty() {
+                                eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
+                                (format!("Game {}", game_id), String::new(), 0, 0)
+                            } else {
+                                match rt.block_on(get_game_progress(game_id, &api_key, &username)) {
+                                    Ok((title, icon, awarded, total)) => {
+                                        (title, icon, awarded, total)
                                     }
-                                };
-
-                                sync_overlay_position(&app, &window_title, &process_name);
-
-                                let status = GameStatus {
-                                    game_id,
-                                    game_title,
-                                    game_icon,
-                                    unlocked,
-                                    total,
-                                };
-                                let _ = app.emit("game-loaded", status);
-                                pending_game_id = None;
-                            }
-                        }
-                    }
-                    _ => {
-                        // RetroArch (default)
-                        if line.contains("obiettivi sbloccati")
-                            || line.contains("achievements unlocked")
-                        {
-                            if let Some(game_id) = pending_game_id {
-                                let state = app.state::<AppState>();
-                                let api_key =
-                                    state.api_key.lock().unwrap().clone().unwrap_or_default();
-                                let username =
-                                    state.username.lock().unwrap().clone().unwrap_or_default();
-                                let (game_title, game_icon, unlocked, total) =
-                                    if api_key.is_empty() || username.is_empty() {
+                                    Err(e) => {
+                                        eprintln!("Errore recupero progresso gioco: {}", e);
                                         (format!("Game {}", game_id), String::new(), 0, 0)
-                                    } else {
-                                        match rt.block_on(get_game_progress(
-                                            game_id, &api_key, &username,
-                                        )) {
-                                            Ok((title, icon, awarded, total)) => {
-                                                (title, icon, awarded, total)
-                                            }
-                                            Err(_) => {
-                                                (format!("Game {}", game_id), String::new(), 0, 0)
-                                            }
-                                        }
-                                    };
+                                    }
+                                }
+                            };
 
-                                sync_overlay_position(&app, &window_title, &process_name);
+                        sync_overlay_position(&app, &window_title, &process_name);
 
-                                let status = GameStatus {
-                                    game_id,
-                                    game_title,
-                                    game_icon,
-                                    unlocked,
-                                    total,
-                                };
-                                let _ = app.emit("game-loaded", status);
-                                pending_game_id = None;
-                            }
-                        }
+                        let status = GameStatus {
+                            game_id,
+                            game_title,
+                            game_icon,
+                            unlocked,
+                            total,
+                        };
+                        let _ = app.emit("game-loaded", status);
+                        pending_game_id = None;
                     }
                 }
 
@@ -412,7 +459,13 @@ fn watch_log(
                     }
                 }
             }
-            Err(_) => {
+            Err(e) => {
+                eprintln!("Errore di lettura su '{}': {}", log_path, e);
+                // Riprova a riaprire il file: un handle rotto non deve fermare il watcher.
+                reader = match reopen_from_start(&log_path) {
+                    Some(fresh) => fresh,
+                    None => wait_for_log(&log_path),
+                };
                 thread::sleep(Duration::from_millis(500));
                 continue;
             }
@@ -613,20 +666,11 @@ pub fn run() {
                 let _ = overlay.set_skip_taskbar(true);
             }
 
-            let emu_store = app.store("emulators.json")?;
-            let emulators: Vec<EmulatorConfig> = emu_store
-                .get("emulators")
-                .and_then(|v| serde_json::from_value(v.clone()).ok())
-                .unwrap_or_else(|| {
-                    vec![EmulatorConfig {
-                        id: "default-retroarch".into(),
-                        name: "RetroArch".into(),
-                        log_path: "C:\\RetroArch-Win64\\logs\\retroarch.log".into(),
-                        window_title: "RetroArch".into(),
-                        process_name: "".into(),
-                        kind: "retroarch".into(),
-                    }]
-                });
+            // Config non leggibile non deve impedire l'avvio: si riparte dai default.
+            let emulators = load_emulators(app.handle()).unwrap_or_else(|e| {
+                eprintln!("Configurazione emulatori non leggibile: {}", e);
+                default_emulators()
+            });
             for emulator in emulators {
                 let handle = app.handle().clone();
                 thread::spawn(move || {
@@ -645,3 +689,4 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+
