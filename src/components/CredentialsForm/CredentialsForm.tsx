@@ -53,6 +53,15 @@ function CredentialsForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+
+    if (!username.trim()) {
+      setFeedback({
+        ok: false,
+        text: "Inserisci lo username RetroAchievements.",
+      });
+      return;
+    }
+
     try {
       // Il backend non restituisce mai la chiave salvata: campo vuoto = mantieni quella attuale.
       await invoke("save_credentials", {

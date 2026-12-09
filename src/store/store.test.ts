@@ -23,6 +23,7 @@ const gameStatus: ToastItem = {
     game_icon: "",
     unlocked: 0,
     total: 36,
+    hardcore: false,
   },
 };
 

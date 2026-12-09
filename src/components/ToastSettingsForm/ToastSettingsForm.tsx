@@ -16,9 +16,14 @@ function ToastSettingsForm() {
 
   useEffect(() => {
     (async () => {
-      const store = await load("settings.json", { autoSave: false });
-      const saved = await store.get<ToastSettings>("toastSettings");
-      if (saved) setSettings(saved);
+      try {
+        const store = await load("settings.json", { autoSave: false });
+        const saved = await store.get<ToastSettings>("toastSettings");
+        if (saved) setSettings(saved);
+      } catch (err) {
+        console.error("Caricamento impostazioni toast fallito:", err);
+        setError("Impossibile caricare le impostazioni salvate.");
+      }
     })();
   }, []);
 

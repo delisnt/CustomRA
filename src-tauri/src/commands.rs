@@ -19,6 +19,11 @@ pub fn save_credentials(
     api_key: Option<String>,
     username: String,
 ) -> Result<(), String> {
+    let username = username.trim().to_string();
+    if username.is_empty() {
+        return Err("Inserisci lo username RetroAchievements.".into());
+    }
+
     let store = app.store(CREDENTIALS_STORE).map_err(|e| e.to_string())?;
 
     // api_key assente o vuota significa "mantieni quella gia' salvata".

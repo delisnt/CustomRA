@@ -72,14 +72,17 @@ fn unload_game(app: &AppHandle) {
     let _ = app.emit(GAME_UNLOADED_EVENT, ());
 }
 
-fn parse_game_loaded(line: &str) -> Option<u32> {
+fn parse_game_loaded(line: &str) -> Option<(u32, bool)> {
     // "[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled"
-    line.split("Game ")
+    let id = line
+        .split("Game ")
         .nth(1)?
         .split_whitespace()
         .next()?
         .parse::<u32>()
-        .ok()
+        .ok()?;
+    let hardcore = line.to_lowercase().contains("hardcore enabled");
+    Some((id, hardcore))
 }
 
 /// Riga che segnala l'avvio del tracciamento achievement. Il formato dipende
@@ -235,6 +238,7 @@ fn load_game_status(
     emulator: &str,
     log_path: &str,
     game_id: u32,
+    hardcore: bool,
 ) -> GameStatus {
     let (api_key, username) = current_credentials(app);
     let fallback = || GameStatus {
@@ -243,6 +247,7 @@ fn load_game_status(
         game_icon: String::new(),
         unlocked: 0,
         total: 0,
+        hardcore,
     };
 
     if api_key.is_empty() || username.is_empty() {
@@ -265,6 +270,7 @@ fn load_game_status(
             game_icon,
             unlocked,
             total,
+            hardcore,
         },
         Err(e) => {
             log_line!("Errore recupero progresso gioco: {}", e);
@@ -336,6 +342,7 @@ fn watch_log(
     };
 
     let mut pending_game_id: Option<u32> = None;
+    let mut pending_hardcore = false;
     // Stato del gioco attivo: serve a riallineare l'overlay e ad aggiornare il
     // contatore degli obiettivi senza rifare una chiamata API a ogni sblocco.
     let mut active_status: Option<GameStatus> = None;
@@ -373,6 +380,7 @@ fn watch_log(
                     Err(_) => {
                         active_status = None;
                         pending_game_id = None;
+                        pending_hardcore = false;
                         unload_game(&app);
                         if !refresh_reader(
                             &app,
@@ -392,8 +400,9 @@ fn watch_log(
             Ok(Some(line)) => {
                 // "Game X loaded" ha lo stesso formato su RetroArch e PCSX2
                 if line.contains("loaded") && line.contains("Game ") {
-                    if let Some(id) = parse_game_loaded(&line) {
+                    if let Some((id, hardcore)) = parse_game_loaded(&line) {
                         pending_game_id = Some(id);
+                        pending_hardcore = hardcore;
                     }
                 }
 
@@ -402,6 +411,7 @@ fn watch_log(
                 // Va nascosto anche l'overlay: resta always-on-top e click-through.
                 if is_game_unload(&line) {
                     pending_game_id = None;
+                    pending_hardcore = false;
                     active_status = None;
                     unload_game(&app);
                 }
@@ -409,8 +419,17 @@ fn watch_log(
                 // --- Stato gioco / totale achievement (formato diverso per emulatore) ---
                 if is_progress_trigger(&kind, &line) {
                     if let Some(game_id) = pending_game_id.take() {
-                        let status =
-                            load_game_status(&app, rt, &emulator_id, &emulator, &log_path, game_id);
+                        let hardcore = pending_hardcore;
+                        pending_hardcore = false;
+                        let status = load_game_status(
+                            &app,
+                            rt,
+                            &emulator_id,
+                            &emulator,
+                            &log_path,
+                            game_id,
+                            hardcore,
+                        );
 
                         sync_overlay_position(&app, &target);
                         let _ = app.emit(GAME_LOADED_EVENT, status.clone());
@@ -498,6 +517,7 @@ fn watch_log(
                         // l'overlay e svuota la Dashboard.
                         active_status = None;
                         pending_game_id = None;
+                        pending_hardcore = false;
                         unload_game(&app);
                         if !refresh_reader(
                             &app,
@@ -576,8 +596,9 @@ mod tests {
     fn parse_game_loaded_estrae_l_id() {
         assert_eq!(
             parse_game_loaded("[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled"),
-            Some(4033)
+            Some((4033, true))
         );
+        assert_eq!(parse_game_loaded("[INFO] Game 7 loaded"), Some((7, false)));
     }
 
     #[test]
@@ -633,6 +654,7 @@ mod tests {
             game_icon: String::new(),
             unlocked,
             total,
+            hardcore: false,
         }
     }
 

@@ -15,6 +15,7 @@ function GameStatusToast({
   game_icon,
   unlocked,
   total,
+  hardcore,
   completed = false,
 }: GameStatusToastViewProps) {
   const storeSettings = useStore((state) => state.settings);
@@ -38,7 +39,14 @@ function GameStatusToast({
           </div>
         )}
         <div className={theme.body}>
-          {label && <span className={theme.labelClass}>{label}</span>}
+          {(label || hardcore) && (
+            <div className="flex items-center gap-2">
+              {label && <span className={theme.labelClass}>{label}</span>}
+              {hardcore && (
+                <span className={theme.hardcoreClass}>Hardcore</span>
+              )}
+            </div>
+          )}
           <span className={theme.titleClass}>
             {theme.title(game_title, completed)}
           </span>

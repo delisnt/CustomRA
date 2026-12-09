@@ -121,6 +121,10 @@ resta sopra lo schermo a emulatore chiuso.
 | Trigger progresso | `is_progress_trigger(kind, line)` | PCSX2: `achievements active`; RetroArch/Dolphin/Custom: `achievements unlocked` o `obiettivi sbloccati` |
 | Achievement sbloccato | `find_id` | `Awarding achievement 12345: First Blood` |
 
+`parse_game_loaded` restituisce anche il flag **hardcore** quando la riga
+contiene `hardcore enabled`; il flag finisce in `GameStatus` e alimenta il
+badge Hardcore di Dashboard e toast di stato gioco.
+
 Le righe sono lette come byte e convertite in modo lossy: un log non UTF-8 non
 fa fallire il watcher. Una riga senza `\n` (l'emulatore la sta ancora
 scrivendo) viene rimessa in attesa e riletta quando è completa. Se una lettura

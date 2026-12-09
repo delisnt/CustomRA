@@ -35,6 +35,7 @@ describe("useGameCompleted", () => {
           game_icon: "https://example.test/icon.png",
           unlocked: 10,
           total: 10,
+          hardcore: false,
         },
       });
     });

@@ -13,6 +13,8 @@ export type GameStatus = {
   game_icon: string;
   unlocked: number;
   total: number;
+  /** true se il log ha segnalato "hardcore enabled". */
+  hardcore: boolean;
 };
 
 /// Stato di un watcher di log, inviato dal backend con l'evento
@@ -28,7 +30,7 @@ export type WatcherStatus = {
 
 export type GameStatusToastProps = Pick<
   GameStatus,
-  "game_id" | "game_title" | "game_icon" | "unlocked" | "total"
+  "game_id" | "game_title" | "game_icon" | "unlocked" | "total" | "hardcore"
 > & {
   /** true quando il toast segnala il completamento del gioco. */
   completed?: boolean;

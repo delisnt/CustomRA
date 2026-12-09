@@ -37,9 +37,9 @@ npm run lint      # ESLint
 ```
 
 Coprono `clampToastSettings`, `checkTrophy`, la coda dello store, il render dei
-toast, la Dashboard (anche due emulatori con lo stesso log), il form delle
-credenziali (rimozione con conferma), il rilevamento/prova degli emulatori e il
-toast di gioco completato.
+toast, la Dashboard (anche due emulatori con lo stesso log e badge hardcore),
+il form delle credenziali (rimozione con conferma), il rilevamento/prova degli
+emulatori, il toast di gioco completato e l'`ErrorBoundary`.
 
 **Backend**:
 

@@ -35,6 +35,7 @@ const gameStatus = {
   game_icon: "",
   unlocked: 2,
   total: 10,
+  hardcore: false,
 };
 
 // Vitest gira senza `globals`, quindi Testing Library non fa cleanup da solo.
@@ -77,6 +78,17 @@ describe("Dashboard", () => {
       listeners.get("game-unloaded")?.({ payload: null });
     });
     expect(await screen.findByText("Nessun gioco rilevato")).toBeInTheDocument();
+  });
+
+  it("mostra il badge hardcore quando il log lo segnala", async () => {
+    render(<Dashboard />);
+    await screen.findByText("Nessun gioco rilevato");
+
+    act(() => {
+      listeners.get("game-loaded")?.({ payload: { ...gameStatus, hardcore: true } });
+    });
+
+    expect(await screen.findByText("Hardcore")).toBeInTheDocument();
   });
 
   it("mostra due emulatori che condividono lo stesso log", async () => {

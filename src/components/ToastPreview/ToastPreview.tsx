@@ -19,6 +19,7 @@ const MOCK_GAME_STATUS = {
   game_icon: "https://media.retroachievements.org/Images/126543.png",
   unlocked: 12,
   total: 40,
+  hardcore: false,
 };
 
 function ToastPreview({ settings }: ToastPreviewProps) {

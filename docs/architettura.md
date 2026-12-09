@@ -105,7 +105,7 @@ API RA, le chiavi maiuscole originali (`Title`, `BadgeName`,
 Tipi principali:
 
 - `Achievement` — id, titolo, descrizione, tipo, punti, badge (URL).
-- `GameStatus` — id gioco, titolo, icona, sbloccati, totali.
+- `GameStatus` - id gioco, titolo, icona, sbloccati, totali, hardcore.
 - `EmulatorConfig` — id, nome, percorso log, bersaglio (`WindowTarget`:
   titolo finestra *oppure* nome processo), tipo.
 - `ToastSettings` e `ToastItem` (unione discriminata

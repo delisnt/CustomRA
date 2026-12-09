@@ -146,6 +146,15 @@ pub(crate) fn save_emulators(
     for emulator in &mut emulators {
         emulator.log_path = expand_env_vars(&emulator.log_path);
 
+        if emulator.name.trim().is_empty() {
+            return Err("Ogni emulatore deve avere un nome.".into());
+        }
+        if emulator.log_path.trim().is_empty() {
+            return Err(format!(
+                "Imposta il percorso del log per '{}'.",
+                emulator.name
+            ));
+        }
         // Un bersaglio vuoto farebbe agganciare la prima finestra visibile.
         if emulator.target.value().trim().is_empty() {
             return Err(format!(

@@ -37,6 +37,8 @@ pub struct GameStatus {
     pub game_icon: String,
     pub unlocked: u32,
     pub total: u32,
+    /// La partita è in modalità hardcore (riga "hardcore enabled" del log).
+    pub hardcore: bool,
 }
 
 /// Come agganciare la finestra dell'emulatore: per titolo (RetroArch, Dolphin)

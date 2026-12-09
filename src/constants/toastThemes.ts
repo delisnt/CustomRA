@@ -95,6 +95,9 @@ export const ACHIEVEMENT_THEMES: Record<ToastStyleKind, AchievementTheme> = {
   },
 };
 
+const HARDCORE_BADGE =
+  "text-[10px] uppercase tracking-wide bg-red-700 text-white rounded px-1 py-0.5 font-bold";
+
 export type GameStatusTheme = {
   content: string;
   badgeWrapper: string;
@@ -102,6 +105,7 @@ export type GameStatusTheme = {
   body: string;
   label: (completed: boolean) => string | null;
   labelClass: string;
+  hardcoreClass: string;
   titleClass: string;
   subtitleClass: string;
   title: (gameTitle: string, completed: boolean) => string;
@@ -116,6 +120,7 @@ export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
     body: "flex flex-col justify-center",
     label: () => null,
     labelClass: "",
+    hardcoreClass: HARDCORE_BADGE,
     titleClass: "text-sm",
     subtitleClass: "text-xs truncate",
     title: (gameTitle, completed) =>
@@ -134,6 +139,7 @@ export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
     label: (completed) => (completed ? "Gioco completato" : "Progresso gioco"),
     labelClass:
       "text-[10px] uppercase tracking-wider text-[#0072ce] font-semibold",
+    hardcoreClass: HARDCORE_BADGE,
     titleClass: "text-white text-sm font-medium truncate",
     subtitleClass: "text-[11px] text-slate-300",
     title: (gameTitle) => gameTitle,
@@ -149,6 +155,7 @@ export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
     label: (completed) => (completed ? "Gioco completato" : "Progresso gioco"),
     labelClass:
       "text-[10px] uppercase tracking-wide text-slate-500 font-semibold",
+    hardcoreClass: HARDCORE_BADGE,
     titleClass: "text-slate-900 text-sm font-bold truncate",
     subtitleClass: "text-[11px] text-slate-500",
     title: (gameTitle) => gameTitle,
@@ -164,6 +171,7 @@ export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
     label: (completed) => (completed ? "Completato" : "Progresso"),
     labelClass:
       "text-[10px] uppercase tracking-wider text-[#6ba539] font-bold",
+    hardcoreClass: HARDCORE_BADGE,
     titleClass: "text-white text-sm font-medium truncate",
     subtitleClass: "text-[11px] text-slate-400",
     title: (gameTitle) => gameTitle,

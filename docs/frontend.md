@@ -168,7 +168,8 @@ La sezione dashboard mostra:
 
 - **Gioco corrente** — titolo, icona e progresso (`unlocked/total`) ricevuti da
   `game-loaded`, aggiornati da `game-progress-updated` a ogni sblocco e azzerati
-  da `game-unloaded` alla chiusura del gioco;
+  da `game-unloaded` alla chiusura del gioco; se il log segnala `hardcore
+  enabled` compare il badge **Hardcore**;
 - **Banner credenziali** — se `get_credentials` risponde `has_api_key: false`
   compare un avviso che porta a Impostazioni;
 - **Stato emulatori** — ascolta `watcher-status` e mostra un pallino
@@ -215,3 +216,9 @@ Serve a leggere gli errori in produzione, dove stderr non è visibile.
 esiste davvero nei percorsi comuni. Per ogni emulatore **Prova aggancio**
 invoca `probe_emulator` e mostra se il log è leggibile e se la finestra o il
 processo sono agganciabili in quel momento.
+
+## Error boundary
+
+`App` avvolge il router in `ErrorBoundary`: se un componente lancia durante il
+render, al posto della finestra bianca compare un messaggio con il pulsante
+**Riprova**.

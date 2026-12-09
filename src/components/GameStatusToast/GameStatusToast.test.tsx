@@ -11,6 +11,7 @@ const game = {
   game_icon: "https://example.test/icon.png",
   unlocked: 12,
   total: 40,
+  hardcore: false,
 };
 
 function settings(style: ToastStyleKind) {
@@ -83,6 +84,19 @@ describe("GameStatusToast", () => {
     expect(
       screen.getByText("Tutti gli obiettivi sbloccati"),
     ).toBeInTheDocument();
+  });
+
+  it("mostra il badge hardcore", () => {
+    render(
+      <GameStatusToast
+        {...game}
+        hardcore
+        settings={settings("classic")}
+        disableEntryAnimation
+      />,
+    );
+
+    expect(screen.getByText("Hardcore")).toBeInTheDocument();
   });
 
   it("non renderizza l'icona se manca", () => {

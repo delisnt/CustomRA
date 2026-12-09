@@ -142,6 +142,7 @@ function Dashboard() {
     game_icon: "",
     unlocked: 0,
     total: 36,
+    hardcore: false,
   };
 
   const simulateGameStatus = () =>
@@ -171,9 +172,16 @@ function Dashboard() {
                 />
               )}
               <div className="flex flex-col min-w-0">
-                <span className="font-extrabold text-xl truncate">
-                  {game ? game.game_title : "Nessun gioco rilevato"}
-                </span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-extrabold text-xl truncate">
+                    {game ? game.game_title : "Nessun gioco rilevato"}
+                  </span>
+                  {game?.hardcore && (
+                    <span className="text-[10px] uppercase tracking-wide bg-red-700 text-white rounded px-1.5 py-0.5 font-bold shrink-0">
+                      Hardcore
+                    </span>
+                  )}
+                </div>
                 {game && game.total > 0 && (
                   <span className="text-sm">
                     {game.unlocked}/{game.total} obiettivi sbloccati

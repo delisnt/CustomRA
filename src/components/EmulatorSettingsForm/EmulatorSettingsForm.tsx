@@ -140,6 +140,25 @@ function EmulatorSettingsForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const missingName = emulators.find((emu) => !emu.name.trim());
+    if (missingName) {
+      setError("Ogni emulatore deve avere un nome.");
+      return;
+    }
+    const missingLog = emulators.find((emu) => !emu.logPath.trim());
+    if (missingLog) {
+      setError(`Imposta il percorso del log per '${missingLog.name}'.`);
+      return;
+    }
+    const missingTarget = emulators.find((emu) => !emu.targetValue.trim());
+    if (missingTarget) {
+      setError(
+        `Configura un titolo finestra o un nome processo per '${missingTarget.name}'.`,
+      );
+      return;
+    }
+
     try {
       await invoke("save_emulators", {
         emulators: emulators.map(emulatorToJson),
