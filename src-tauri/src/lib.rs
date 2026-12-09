@@ -484,6 +484,15 @@ fn is_game_unload(line: &str) -> bool {
         || line.contains("game ended")
 }
 
+/// Nasconde l'overlay quando il gioco termina. La finestra e' trasparente,
+/// sempre in primo piano e click-through: se non viene nascosta esplicitamente
+/// resta sopra lo schermo anche a emulatore chiuso.
+fn hide_overlay(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("overlay") {
+        let _ = window.hide();
+    }
+}
+
 /// Apre il log posizionandosi in fondo: all'avvio non vogliamo rileggere tutto
 /// lo storico del file.
 fn open_log_at_end(log_path: &str) -> Option<BufReader<File>> {
@@ -608,8 +617,10 @@ fn watch_log(
 
                 // Uscita dal gioco: l'id non deve sopravvivere alla sessione,
                 // altrimenti un trigger del gioco successivo mostrerebbe i dati vecchi.
+                // Va nascosto anche l'overlay: resta always-on-top e click-through.
                 if is_game_unload(&line) {
                     pending_game_id = None;
+                    hide_overlay(&app);
                 }
 
                 // --- Stato gioco / totale achievement (formato diverso per emulatore) ---
