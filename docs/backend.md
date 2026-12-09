@@ -60,6 +60,7 @@ Registrati in `invoke_handler`:
 | `get_emulators` | — | `EmulatorConfig[]` | Legge la configurazione e espande i percorsi. |
 | `get_watcher_statuses` | — | `WatcherStatus[]` | Ultimo stato noto di ogni watcher, per la Dashboard al montaggio. |
 | `get_achievement_history` | — | `Achievement[]` | Storico in memoria degli achievement sbloccati (max 20, dal più recente). |
+| `open_log_folder` | — | `()` | Apre Esplora risorse sulla cartella del log, selezionando il file. |
 | `simulate_achievement` | `cheevo: Achievement` | — | Emette `achievement-sent` (usato dalla Dashboard per provare i toast). |
 | `simulate_game_status` | `status: GameStatus` | — | Emette `game-loaded`. |
 
@@ -199,15 +200,26 @@ il toast mostrerebbe un'immagine rotta.
 
 0. Registra `tauri-plugin-single-instance` per primo: una seconda istanza porta
    in primo piano la finestra `main` invece di duplicare watcher e overlay.
-1. Legge `credentials.json`.
-2. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
+1. Inizializza il log su file nella cartella `app_log_dir` (su Windows
+   `%LOCALAPPDATA%\com.danie.customRA\logs`). Se fallisce, resta solo stderr:
+   il logging non deve impedire l'avvio.
+2. Legge `credentials.json`.
+3. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
    delle versioni precedenti.
-3. Carica username e chiave in `AppState`.
-4. Configura l'overlay (click-through, fuori dalla taskbar, non focusable).
-5. Crea l'icona nella tray e il menu Mostra/Esci.
-6. Avvia i watcher.
+4. Carica username e chiave in `AppState`.
+5. Configura l'overlay (click-through, fuori dalla taskbar, non focusable).
+6. Crea l'icona nella tray e il menu Mostra/Esci.
+7. Avvia i watcher.
 
 Una configurazione illeggibile non blocca l'avvio: si riparte dai default.
+
+## Log
+
+I moduli chiamano `log_line!` (definito in `logging.rs`) al posto di
+`eprintln!`: scrive su stderr e, se il file è inizializzato, anche su
+`customra.log` con timestamp locale. Oltre 5 MB il file viene ruotato in
+`customra.log.1`. Il comando `open_log_folder` apre Esplora risorse sulla
+cartella del log selezionando il file.
 
 ## Test
 

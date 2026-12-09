@@ -2,6 +2,7 @@
 //! sbloccati, chiama le API e emette gli eventi verso l'overlay.
 
 use crate::config::{default_emulators, load_emulators};
+use crate::logging::log_line;
 use crate::overlay::{hide_overlay, sync_overlay_position};
 use crate::retroachievements::{get_achievement, get_game_progress};
 use crate::state::{
@@ -164,7 +165,7 @@ fn wait_for_log(
         "waiting",
         format!("Log non trovato: {}", log_path),
     );
-    eprintln!("Log '{}' non disponibile: attendo che compaia", log_path);
+    log_line!("Log '{}' non disponibile: attendo che compaia", log_path);
     loop {
         if is_stale(app, generation) {
             return None;
@@ -178,7 +179,7 @@ fn wait_for_log(
                 "watching",
                 "Monitoraggio attivo".into(),
             );
-            eprintln!("Log '{}' trovato, avvio il monitoraggio", log_path);
+            log_line!("Log '{}' trovato, avvio il monitoraggio", log_path);
             return Some(reader);
         }
         thread::sleep(Duration::from_secs(2));
@@ -216,7 +217,7 @@ fn shared_runtime() -> Option<&'static Runtime> {
     match Runtime::new() {
         Ok(runtime) => Some(RUNTIME.get_or_init(|| runtime)),
         Err(e) => {
-            eprintln!("Runtime async non disponibile: {}", e);
+            log_line!("Runtime async non disponibile: {}", e);
             None
         }
     }
@@ -243,7 +244,7 @@ fn load_game_status(
     };
 
     if api_key.is_empty() || username.is_empty() {
-        eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
+        log_line!("Credenziali RA non impostate, salto il recupero progresso gioco");
         emit_watcher_status(
             app,
             emulator_id,
@@ -264,7 +265,7 @@ fn load_game_status(
             total,
         },
         Err(e) => {
-            eprintln!("Errore recupero progresso gioco: {}", e);
+            log_line!("Errore recupero progresso gioco: {}", e);
             emit_watcher_status(
                 app,
                 emulator_id,
@@ -433,7 +434,7 @@ fn watch_log(
                                         let _ = app.emit("achievement-sent", result);
                                     }
                                     Err(e) => {
-                                        eprintln!("Errore recupero achievement: {}", e);
+                                        log_line!("Errore recupero achievement: {}", e);
                                         emit_watcher_status(
                                             &app,
                                             &emulator_id,
@@ -445,7 +446,7 @@ fn watch_log(
                                     }
                                 }
                             } else {
-                                eprintln!("Credenziali RA non impostate, salto il recupero dettagli achievement");
+                                log_line!("Credenziali RA non impostate, salto il recupero dettagli achievement");
                                 emit_watcher_status(
                                     &app,
                                     &emulator_id,
@@ -460,7 +461,7 @@ fn watch_log(
                 }
             }
             Err(e) => {
-                eprintln!("Errore di lettura su '{}': {}", log_path, e);
+                log_line!("Errore di lettura su '{}': {}", log_path, e);
                 emit_watcher_status(
                     &app,
                     &emulator_id,
@@ -523,7 +524,7 @@ pub(crate) fn spawn_watchers(app: &AppHandle) {
     let _ = app.emit(WATCHER_STATUS_RESET_EVENT, ());
 
     let emulators = load_emulators(app).unwrap_or_else(|e| {
-        eprintln!("Configurazione emulatori non leggibile: {}", e);
+        log_line!("Configurazione emulatori non leggibile: {}", e);
         default_emulators()
     });
 

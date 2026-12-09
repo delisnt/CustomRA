@@ -55,8 +55,9 @@ Dashboard
     ├── CredentialsForm      username + API key
     ├── ToastSettingsForm     aspetto dei toast
     │   └── ToastPreview      anteprima statica dei toast
+    ├── EmulatorSettingsForm percorso log, bersaglio (titolo/processo), tipo
     ├── StartupSettings       avvio automatico con Windows
-    └── EmulatorSettingsForm percorso log, bersaglio (titolo/processo), tipo
+    └── LogSettings           apre la cartella dei log
 
 Overlay
 └── ToastQueue               coda animata (Framer Motion / AnimatePresence)
@@ -202,3 +203,9 @@ mantiene.
 `StartupSettings` (sezione "Avvio" delle Impostazioni) usa
 `@tauri-apps/plugin-autostart` per leggere e cambiare l'avvio automatico con
 il sistema operativo. L'app parte ridotta nella tray.
+
+## Diagnostica
+
+`LogSettings` (sezione "Diagnostica") ha il pulsante **Apri cartella log**, che
+invoca `open_log_folder` e apre Esplora risorse sul file di log del backend.
+Serve a leggere gli errori in produzione, dove stderr non è visibile.

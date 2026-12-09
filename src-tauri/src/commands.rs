@@ -140,6 +140,17 @@ pub fn get_achievement_history(state: tauri::State<AppState>) -> Vec<Achievement
     state.history.lock().unwrap().iter().cloned().collect()
 }
 
+/// Apre Esplora risorse sulla cartella del log, selezionando il file.
+#[tauri::command]
+pub fn open_log_folder() -> Result<(), String> {
+    let path = crate::logging::path().ok_or("Log su file non inizializzato")?;
+    std::process::Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .spawn()
+        .map_err(|e| format!("Impossibile aprire la cartella dei log: {}", e))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn simulate_achievement(app: AppHandle, cheevo: Achievement) {
     remember_achievement(&app, &cheevo);

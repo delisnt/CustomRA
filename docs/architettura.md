@@ -140,6 +140,7 @@ Nella cartella dati dell'app gestita da Tauri
 | `credentials.json` | backend | API key cifrata DPAPI (`api_key_enc`) + `username` |
 | `emulators.json` | backend | lista degli `EmulatorConfig` |
 | `settings.json` | frontend | `toastSettings` (stile, posizione, dimensioni...) |
+| `logs\customra.log` | backend | log diagnostico; su Windows sta in `%LOCALAPPDATA%\com.danie.customRA\logs\` e viene ruotato in `.1` oltre 5 MB |
 
 Inoltre il backend tiene in memoria (`AppState`) l'ultimo stato dei watcher e
 gli ultimi 20 achievement sbloccati. Non vengono scritti su disco: si perdono

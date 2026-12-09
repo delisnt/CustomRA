@@ -10,7 +10,9 @@ tipicamente:
 %APPDATA%\com.danie.customRA\
 ```
 
-(`com.danie.customRA` è l'`identifier` in `tauri.conf.json`.)
+(`com.danie.customRA` è l'`identifier` in `tauri.conf.json`.) Il log del
+backend sta invece nella cartella locale:
+`%LOCALAPPDATA%\com.danie.customRA\logs\`.
 
 ## credentials.json
 
@@ -94,6 +96,11 @@ Scritto dal frontend (plugin-store).
 ```
 
 Significato dei campi e limiti in [frontend.md](frontend.md#impostazioni-dei-toast).
+
+## logs\customra.log
+
+Scritto dal backend. Oltre 5 MB viene ruotato in `customra.log.1`; si apre da
+**Impostazioni → Diagnostica → Apri cartella log**.
 
 ## Variabili d'ambiente nei percorsi
 

@@ -92,8 +92,9 @@ installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 | `cargo test` non compila | stai compilando fuori da Windows: il codice usa `winapi` e `crypt32` |
 | Due overlay | non dovrebbe più accadere: l'app è a istanza singola e la seconda apertura porta in primo piano la prima |
 
-I log del backend sono su stderr (`eprintln!`): in sviluppo si vedono nel
-terminale di `tauri dev`.
+I log del backend vanno su stderr e su file: in sviluppo si vedono nel
+terminale di `tauri dev`, in produzione si aprono da **Impostazioni →
+Diagnostica → Apri cartella log** (`%LOCALAPPDATA%\com.danie.customRA\logs`).
 
 ## Convenzioni del codice
 
