@@ -147,14 +147,6 @@ pub struct Achievement {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-struct GameExtendedResponse {
-    #[serde(rename = "Title")]
-    title: String,
-    #[serde(rename = "ImageIcon")]
-    image_icon: String,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
 struct UserProgressResponse {
     #[serde(rename = "Title")]
     title: String,
@@ -167,7 +159,7 @@ struct UserProgressResponse {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-pub struct Achievement_Clean {
+pub struct AchievementClean {
     #[serde(rename = "ID")]
     pub id: i32,
     #[serde(rename = "Title")]
@@ -185,7 +177,7 @@ pub struct Achievement_Clean {
 #[derive(Serialize, Deserialize, Clone)]
 struct RAUnlockResponse {
     #[serde(rename = "Achievement")]
-    achievement: Achievement_Clean,
+    achievement: AchievementClean,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

@@ -1,5 +1,5 @@
 import Dashboard from "./components/Dashboard/Dashboard";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import Overlay from "./pages/Overlay";
 
 let router = createBrowserRouter([

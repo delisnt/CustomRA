@@ -5,7 +5,6 @@
   "windows": ["main", "overlay"],
   "permissions": [
     "core:default",
-    "opener:default",
     "store:default",
     "dialog:default"
   ]

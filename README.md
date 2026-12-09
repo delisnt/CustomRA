@@ -1,7 +1,85 @@
-# Tauri + React + Typescript
+# customRA
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Overlay desktop per RetroAchievements: legge il log dell'emulatore, intercetta
+sblocco achievement e caricamento gioco, e mostra un toast in stile PS4, PS5 o
+Xbox 360 sopra la finestra del gioco.
 
-## Recommended IDE Setup
+App Tauri 2 (Rust) + React 19 + TypeScript. Windows only: l'aggancio alla
+finestra dell'emulatore e la cifratura delle credenziali usano API Win32.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## Cosa serve
+
+- Windows 10/11
+- [Node.js](https://nodejs.org/) 20+
+- [Rust](https://rustup.rs/) con toolchain MSVC (`rustup default stable-x86_64-pc-windows-msvc`)
+- Visual Studio Build Tools con il workload "Desktop development with C++"
+- Un account [RetroAchievements](https://retroachievements.org/) con API key
+  (la trovi in *Settings → Keys*)
+
+## Sviluppo
+
+```bash
+npm install
+npm run tauri dev
+```
+
+## Build
+
+```bash
+npm run tauri build
+```
+
+## Come funziona
+
+1. Al primo avvio le credenziali si inseriscono da **Settings**. La API key
+   viene cifrata con **DPAPI** (`CryptProtectData`) e salvata in
+   `credentials.json` nella cartella dati dell'app: è decifrabile solo dallo
+   stesso utente Windows sulla stessa macchina. Il frontend riceve solo
+   l'informazione "chiave presente", mai il valore.
+2. Per ogni emulatore configurato parte un thread che segue il file di log in
+   coda (tail). Se il log non esiste ancora, il thread aspetta invece di
+   morire; se il file ruota o sparisce, riapre o torna in attesa.
+3. Dal log si riconoscono due cose:
+   - `Game <id> loaded` → id del gioco in corso;
+   - la riga di trigger per emulatore (`achievements active` su PCSX2,
+     `achievements unlocked` / `obiettivi sbloccati` altrove) e
+     `Awarding achievement <id>`.
+4. Con l'id si interrogano le API RetroAchievements (timeout 10 s, errori
+   HTTP e `Success: false` gestiti) e si emette un evento Tauri.
+5. La finestra `overlay` è trasparente, sempre in primo piano, click-through e
+   viene posizionata sulla client area della finestra dell'emulatore.
+
+Salvare la configurazione degli emulatori riavvia i watcher: non serve
+riavviare l'app.
+
+## Log supportati
+
+| Emulatore | Riconoscimento finestra | Trigger progresso |
+|---|---|---|
+| RetroArch | titolo finestra | `achievements unlocked`, `obiettivi sbloccati` |
+| PCSX2 | nome processo | `achievements active` |
+| Dolphin | titolo finestra | come RetroArch |
+| Custom | titolo finestra | come RetroArch |
+
+I percorsi possono usare variabili d'ambiente (`%USERNAME%`, `%APPDATA%`):
+vengono espanse sia al caricamento sia al salvataggio.
+
+## Test
+
+```bash
+cd src-tauri
+cargo test
+```
+
+Coprono il parsing delle righe di log, il riconoscimento dei trigger e
+l'espansione delle variabili d'ambiente.
+
+## Struttura
+
+```
+src/                    frontend React
+  components/           toast, form delle impostazioni, dashboard
+  hooks/                listener eventi, sincronizzazione impostazioni, timer coda
+  store/                stato della coda dei toast (zustand)
+src-tauri/src/lib.rs    comandi Tauri, watcher dei log, DPAPI, API RetroAchievements
+```
