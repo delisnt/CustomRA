@@ -33,10 +33,13 @@ fallisce invece di cambiare porta.
 npm test          # una volta
 npm run test:watch
 npm run typecheck # solo TypeScript
+npm run lint      # ESLint
 ```
 
-Coprono `clampToastSettings`, `checkTrophy`, la coda dello store e il render
-dei toast e della Dashboard.
+Coprono `clampToastSettings`, `checkTrophy`, la coda dello store, il render dei
+toast, la Dashboard (anche due emulatori con lo stesso log e badge hardcore),
+il form delle credenziali (rimozione con conferma), il rilevamento/prova degli
+emulatori, il toast di gioco completato e l'`ErrorBoundary`.
 
 **Backend**:
 
@@ -45,11 +48,15 @@ cd src-tauri
 cargo test
 ```
 
-Coprono parsing dei log, riconoscimento trigger, chiusura gioco ed espansione
-delle variabili d'ambiente (vedi [backend.md](backend.md#test)).
+Coprono parsing dei log, lettura di righe non UTF-8/incomplete, deduplica degli
+sblocchi, riconoscimento trigger e chiusura gioco, contatore e completamento
+del gioco, rilevamento emulatori, bersaglio in primo piano ed espansione delle
+variabili d'ambiente (vedi [backend.md](backend.md#test)).
 
 **CI**: `.github/workflows/ci.yml` esegue su ogni push/PR `npm ci`,
-`typecheck`, `npm test`, `npm run build` su Ubuntu e `cargo test` su Windows.
+`npm run lint`, `typecheck`, `npm test`, `npm run build` su Ubuntu e
+`cargo fmt --check`, `cargo clippy --all-targets -- -D clippy::correctness`,
+`cargo test` su Windows.
 
 ## Build
 
@@ -80,15 +87,18 @@ installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 | Sintomo | Probabile causa / rimedio |
 |---|---|
 | `tauri dev` non parte | porta 1420 occupata (Vite è in `strictPort`) |
-| Nessun toast | percorso log sbagliato o emulatore senza achievement attivi; il watcher aspetta in silenzio un file che non esiste |
+| Nessun toast | percorso log sbagliato o emulatore senza achievement attivi; usa **Prova aggancio** in Impostazioni → Emulatori per capire se log e finestra sono corretti |
 | Toast del gioco ma non dello sblocco | credenziali RA mancanti o errate; gli errori finiscono su stderr (terminal `tauri dev`) |
 | "API key salvata non decifrabile" | `credentials.json` copiato da un altro utente/macchina: re-inserisci la chiave |
-| Toast fuori posizione | la posizione dell'overlay è sincronizzata solo al trigger; riavvia il gioco o l'app |
+| Toast fuori posizione | l'overlay si riallinea ogni secondo mentre un gioco è attivo; se l'emulatore è stato spostato tra un riallineamento e l'altro attendi un istante |
+| Nessun toast quando l'app non è in primo piano | è voluto: l'overlay si nasconde sopra altre applicazioni e ricompare quando torni al gioco |
+| Badge o icone non visibili | la CSP blocca un host: aggiungi il dominio a `img-src` in `tauri.conf.json` |
 | `cargo test` non compila | stai compilando fuori da Windows: il codice usa `winapi` e `crypt32` |
 | Due overlay | non dovrebbe più accadere: l'app è a istanza singola e la seconda apertura porta in primo piano la prima |
 
-I log del backend sono su stderr (`eprintln!`): in sviluppo si vedono nel
-terminale di `tauri dev`.
+I log del backend vanno su stderr e su file: in sviluppo si vedono nel
+terminale di `tauri dev`, in produzione si aprono da **Impostazioni →
+Diagnostica → Apri cartella log** (`%LOCALAPPDATA%\com.danie.customRA\logs`).
 
 ## Convenzioni del codice
 

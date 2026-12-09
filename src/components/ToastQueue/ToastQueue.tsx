@@ -74,6 +74,8 @@ function ToastQueue() {
               game_icon={item.data.game_icon}
               unlocked={item.data.unlocked}
               total={item.data.total}
+              hardcore={item.data.hardcore}
+              completed={item.kind === "game-completed"}
             />
           ),
         )}

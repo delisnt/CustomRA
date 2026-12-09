@@ -2,13 +2,15 @@
 //! sbloccati, chiama le API e emette gli eventi verso l'overlay.
 
 use crate::config::{default_emulators, load_emulators};
+use crate::logging::log_line;
 use crate::overlay::{hide_overlay, sync_overlay_position};
 use crate::retroachievements::{get_achievement, get_game_progress};
 use crate::state::{
     current_credentials, remember_achievement, AppState, GameStatus, WatcherStatus, WindowTarget,
 };
+use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
 use std::sync::OnceLock;
 use std::thread;
@@ -24,15 +26,30 @@ const OVERLAY_RESYNC_INTERVAL: Duration = Duration::from_secs(1);
 const WATCHER_STATUS_EVENT: &str = "watcher-status";
 /// Emesso quando la configurazione cambia e gli stati precedenti non valgono piu'.
 const WATCHER_STATUS_RESET_EVENT: &str = "watcher-status-reset";
+/// Gioco caricato: la Dashboard mostra il titolo e l'Overlay il toast di stato.
+const GAME_LOADED_EVENT: &str = "game-loaded";
+/// Progresso aggiornato: lo ascolta solo la Dashboard, cosi' il contatore
+/// resta corretto senza mostrare un toast di stato gioco a ogni sblocco.
+const GAME_PROGRESS_EVENT: &str = "game-progress-updated";
+/// Gioco chiuso: la Dashboard torna a "Nessun gioco rilevato".
+const GAME_UNLOADED_EVENT: &str = "game-unloaded";
+/// Ultimo obiettivo sbloccato: l'Overlay mostra un toast di completamento.
+const GAME_COMPLETED_EVENT: &str = "game-completed";
+
+/// Quanti id di achievement ricordare per non duplicare i toast quando il log
+/// viene riletto (rotazione, troncamento o errore di lettura).
+const RECENT_AWARD_LIMIT: usize = 128;
 
 fn emit_watcher_status(
     app: &AppHandle,
+    emulator_id: &str,
     emulator: &str,
     log_path: &str,
     kind: &str,
     message: String,
 ) {
     let status = WatcherStatus {
+        id: emulator_id.to_string(),
         emulator: emulator.to_string(),
         log_path: log_path.to_string(),
         kind: kind.to_string(),
@@ -43,19 +60,53 @@ fn emit_watcher_status(
         .watcher_statuses
         .lock()
         .unwrap()
-        .insert(status.log_path.clone(), status.clone());
+        .insert(status.id.clone(), status.clone());
 
     let _ = app.emit(WATCHER_STATUS_EVENT, status);
 }
 
-fn parse_game_loaded(line: &str) -> Option<u32> {
+/// Chiude la sessione di gioco: nasconde l'overlay e avvisa la Dashboard, che
+/// altrimenti continuerebbe a mostrare l'ultimo gioco come se fosse in corso.
+fn unload_game(app: &AppHandle) {
+    hide_overlay(app);
+    let _ = app.emit(GAME_UNLOADED_EVENT, ());
+}
+
+/// Se l'ultimo stato era `error`, il primo evento letto con successo riporta il
+/// watcher a `watching`: un errore transitorio non deve lasciare la Dashboard
+/// rossa per sempre.
+fn clear_watcher_error(app: &AppHandle, emulator_id: &str, emulator: &str, log_path: &str) {
+    let is_error = app
+        .state::<AppState>()
+        .watcher_statuses
+        .lock()
+        .unwrap()
+        .get(emulator_id)
+        .is_some_and(|status| status.kind == "error");
+
+    if is_error {
+        emit_watcher_status(
+            app,
+            emulator_id,
+            emulator,
+            log_path,
+            "watching",
+            "Monitoraggio attivo".into(),
+        );
+    }
+}
+
+fn parse_game_loaded(line: &str) -> Option<(u32, bool)> {
     // "[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled"
-    line.split("Game ")
+    let id = line
+        .split("Game ")
         .nth(1)?
         .split_whitespace()
         .next()?
         .parse::<u32>()
-        .ok()
+        .ok()?;
+    let hardcore = line.to_lowercase().contains("hardcore enabled");
+    Some((id, hardcore))
 }
 
 /// Riga che segnala l'avvio del tracciamento achievement. Il formato dipende
@@ -78,16 +129,91 @@ fn is_game_unload(line: &str) -> bool {
 }
 
 /// Apre il log posizionandosi in fondo: all'avvio non vogliamo rileggere tutto
-/// lo storico del file.
+/// lo storico del file. Se l'ultima riga non è terminata, parte dal suo inizio
+/// così non la legge troncata.
 fn open_log_at_end(log_path: &str) -> Option<BufReader<File>> {
-    let file = File::open(log_path).ok()?;
+    let mut file = File::open(log_path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let position = last_line_start(&mut file, len).unwrap_or(len);
     let mut reader = BufReader::new(file);
-    reader.seek(SeekFrom::End(0)).ok()?;
+    reader.seek(SeekFrom::Start(position)).ok()?;
     Some(reader)
+}
+
+const LINE_SCAN_CHUNK: usize = 4096;
+
+/// Posizione in cui inizia l'ultima riga del file: se il file finisce con
+/// `\n`, è la fine; altrimenti è l'inizio della riga incompleta.
+fn last_line_start<R: Read + Seek>(reader: &mut R, len: u64) -> std::io::Result<u64> {
+    if len == 0 {
+        return Ok(0);
+    }
+
+    let mut position = len;
+    let mut buffer = [0u8; LINE_SCAN_CHUNK];
+    while position > 0 {
+        let chunk_start = position.saturating_sub(LINE_SCAN_CHUNK as u64);
+        let chunk_len = (position - chunk_start) as usize;
+        reader.seek(SeekFrom::Start(chunk_start))?;
+        reader.read_exact(&mut buffer[..chunk_len])?;
+        if let Some(index) = buffer[..chunk_len].iter().rposition(|&byte| byte == b'\n') {
+            return Ok(chunk_start + index as u64 + 1);
+        }
+        position = chunk_start;
+    }
+    Ok(0)
 }
 
 fn reopen_from_start(log_path: &str) -> Option<BufReader<File>> {
     File::open(log_path).ok().map(BufReader::new)
+}
+
+/// Riapre il log alla posizione indicata, senza rileggere cio' che e' gia'
+/// stato processato.
+fn reopen_at(log_path: &str, position: u64) -> Option<BufReader<File>> {
+    let file = File::open(log_path).ok()?;
+    let mut reader = BufReader::new(file);
+    reader.seek(SeekFrom::Start(position)).ok()?;
+    Some(reader)
+}
+
+/// Legge una riga completa. I log degli emulatori non sono sempre UTF-8, quindi
+/// si leggono i byte e si convertono in modo lossy invece di far fallire la
+/// lettura. Una riga senza `\n` viene rimessa in attesa: l'emulatore potrebbe
+/// averla scritta solo a meta'.
+fn read_next_line<R: BufRead + Seek>(reader: &mut R) -> std::io::Result<Option<String>> {
+    let mut bytes = Vec::new();
+    let read = reader.read_until(b'\n', &mut bytes)?;
+    if read == 0 {
+        return Ok(None);
+    }
+    if !bytes.ends_with(b"\n") {
+        reader.seek(SeekFrom::Current(-(read as i64)))?;
+        return Ok(None);
+    }
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+#[cfg(windows)]
+fn metadata_identity(metadata: &std::fs::Metadata) -> u64 {
+    use std::os::windows::fs::MetadataExt;
+    metadata.creation_time()
+}
+
+#[cfg(not(windows))]
+fn metadata_identity(_metadata: &std::fs::Metadata) -> u64 {
+    0
+}
+
+fn log_file_identity(log_path: &str) -> Option<u64> {
+    std::fs::metadata(log_path)
+        .ok()
+        .map(|metadata| metadata_identity(&metadata))
+}
+
+/// Vero se il file è stato troncato o sostituito da un altro file.
+fn should_reopen(known: Option<u64>, current: u64, len: u64, position: u64) -> bool {
+    len < position || known.is_some_and(|identity| identity != current)
 }
 
 /// Vero quando i watcher sono stati riavviati: il thread della generazione
@@ -105,24 +231,33 @@ fn is_stale(app: &AppHandle, generation: u64) -> bool {
 fn wait_for_log(
     app: &AppHandle,
     generation: u64,
+    emulator_id: &str,
     emulator: &str,
     log_path: &str,
 ) -> Option<BufReader<File>> {
     emit_watcher_status(
         app,
+        emulator_id,
         emulator,
         log_path,
         "waiting",
         format!("Log non trovato: {}", log_path),
     );
-    eprintln!("Log '{}' non disponibile: attendo che compaia", log_path);
+    log_line!("Log '{}' non disponibile: attendo che compaia", log_path);
     loop {
         if is_stale(app, generation) {
             return None;
         }
         if let Some(reader) = open_log_at_end(log_path) {
-            emit_watcher_status(app, emulator, log_path, "watching", "Monitoraggio attivo".into());
-            eprintln!("Log '{}' trovato, avvio il monitoraggio", log_path);
+            emit_watcher_status(
+                app,
+                emulator_id,
+                emulator,
+                log_path,
+                "watching",
+                "Monitoraggio attivo".into(),
+            );
+            log_line!("Log '{}' trovato, avvio il monitoraggio", log_path);
             return Some(reader);
         }
         thread::sleep(Duration::from_secs(2));
@@ -134,11 +269,12 @@ fn wait_for_log(
 fn refresh_reader(
     app: &AppHandle,
     generation: u64,
+    emulator_id: &str,
     emulator: &str,
     log_path: &str,
     reader: &mut BufReader<File>,
 ) -> bool {
-    match wait_for_log(app, generation, emulator, log_path) {
+    match wait_for_log(app, generation, emulator_id, emulator, log_path) {
         Some(fresh) => {
             *reader = fresh;
             true
@@ -159,10 +295,104 @@ fn shared_runtime() -> Option<&'static Runtime> {
     match Runtime::new() {
         Ok(runtime) => Some(RUNTIME.get_or_init(|| runtime)),
         Err(e) => {
-            eprintln!("Runtime async non disponibile: {}", e);
+            log_line!("Runtime async non disponibile: {}", e);
             None
         }
     }
+}
+
+/// Recupera titolo, icona e progressi del gioco dalle API. Se le credenziali
+/// mancano o la chiamata fallisce restituisce un fallback e pubblica lo stato
+/// di errore, cosi' la Dashboard non resta muta.
+fn load_game_status(
+    app: &AppHandle,
+    rt: &Runtime,
+    emulator_id: &str,
+    emulator: &str,
+    log_path: &str,
+    game_id: u32,
+    hardcore: bool,
+) -> GameStatus {
+    let (api_key, username) = current_credentials(app);
+    let fallback = || GameStatus {
+        game_id,
+        game_title: format!("Game {}", game_id),
+        game_icon: String::new(),
+        unlocked: 0,
+        total: 0,
+        hardcore,
+    };
+
+    if api_key.is_empty() || username.is_empty() {
+        log_line!("Credenziali RA non impostate, salto il recupero progresso gioco");
+        emit_watcher_status(
+            app,
+            emulator_id,
+            emulator,
+            log_path,
+            "error",
+            "Credenziali RetroAchievements non impostate".into(),
+        );
+        return fallback();
+    }
+
+    match rt.block_on(get_game_progress(game_id, &api_key, &username)) {
+        Ok((game_title, game_icon, unlocked, total)) => GameStatus {
+            game_id,
+            game_title,
+            game_icon,
+            unlocked,
+            total,
+            hardcore,
+        },
+        Err(e) => {
+            log_line!("Errore recupero progresso gioco: {}", e);
+            emit_watcher_status(
+                app,
+                emulator_id,
+                emulator,
+                log_path,
+                "error",
+                format!("Errore RetroAchievements: {}", e),
+            );
+            fallback()
+        }
+    }
+}
+
+/// Il log e' la fonte autorevole dello sblocco: incrementiamo il contatore
+/// senza superare il totale noto. Con totale 0 (credenziali mancanti o API
+/// fallita) lo lasciamo invariato, per non mostrare un progresso inventato.
+fn increment_unlocked(status: &mut GameStatus) -> bool {
+    if status.total > 0 && status.unlocked < status.total {
+        status.unlocked += 1;
+        true
+    } else {
+        false
+    }
+}
+
+fn is_game_completed(status: &GameStatus) -> bool {
+    status.total > 0 && status.unlocked >= status.total
+}
+
+/// Vero se il log segnala un gioco diverso da quello attivo: in quel caso il
+/// vecchio stato non deve essere usato per gli achievement del nuovo gioco.
+fn is_new_game(active: Option<&GameStatus>, game_id: u32) -> bool {
+    active.is_some_and(|status| status.game_id != game_id)
+}
+
+/// Vero se l'id e' gia' stato gestito: evita toast e incrementi doppi quando
+/// il file viene riletto da capo. Ricorda solo gli ultimi `RECENT_AWARD_LIMIT`.
+fn already_awarded(recent: &mut VecDeque<u32>, id: u32) -> bool {
+    if recent.contains(&id) {
+        return true;
+    }
+    recent.push_back(id);
+    if recent.len() > RECENT_AWARD_LIMIT {
+        recent.pop_front();
+    }
+    false
 }
 
 /// Legge in continuo il file di log di UN emulatore ed emette gli eventi
@@ -170,6 +400,7 @@ fn shared_runtime() -> Option<&'static Runtime> {
 fn watch_log(
     app: AppHandle,
     generation: u64,
+    emulator_id: String,
     log_path: String,
     emulator: String,
     target: WindowTarget,
@@ -183,15 +414,20 @@ fn watch_log(
     // Se il log non esiste ancora (emulatore mai avviato o percorso sbagliato)
     // aspettiamo che compaia: prima il thread moriva in silenzio e l'app restava
     // senza watcher fino al riavvio.
-    let mut reader = match wait_for_log(&app, generation, &emulator, &log_path) {
+    let mut reader = match wait_for_log(&app, generation, &emulator_id, &emulator, &log_path) {
         Some(reader) => reader,
         // Watcher riavviato mentre aspettavamo il file: questo thread ha finito.
         None => return,
     };
 
+    let mut known_identity = log_file_identity(&log_path);
     let mut pending_game_id: Option<u32> = None;
-    // Gioco attivo: serve a riallineare l'overlay anche senza un nuovo evento.
-    let mut active_game: Option<u32> = None;
+    let mut pending_hardcore = false;
+    // Stato del gioco attivo: serve a riallineare l'overlay e ad aggiornare il
+    // contatore degli obiettivi senza rifare una chiamata API a ogni sblocco.
+    let mut active_status: Option<GameStatus> = None;
+    // Id gia' gestiti: se il log viene riletto non si duplicano i toast.
+    let mut recent_awards: VecDeque<u32> = VecDeque::new();
     let mut last_sync = Instant::now();
 
     loop {
@@ -202,43 +438,60 @@ fn watch_log(
 
         // Se l'emulatore si sposta o cambia risoluzione l'overlay resta indietro:
         // riallinealo mentre un gioco e' in corso.
-        if active_game.is_some() && last_sync.elapsed() >= OVERLAY_RESYNC_INTERVAL {
+        if active_status.is_some() && last_sync.elapsed() >= OVERLAY_RESYNC_INTERVAL {
             sync_overlay_position(&app, &target);
             last_sync = Instant::now();
         }
 
-        let mut line = String::new();
-        match reader.read_line(&mut line) {
-            Ok(0) => {
+        match read_next_line(&mut reader) {
+            Ok(None) => {
                 match std::fs::metadata(&log_path) {
                     Ok(metadata) => {
                         let position = reader.stream_position().unwrap_or(0);
-                        if metadata.len() < position {
-                            // Log ruotato o troncato: riparti dall'inizio.
+                        let identity = metadata_identity(&metadata);
+                        if should_reopen(known_identity, identity, metadata.len(), position) {
+                            // Log troncato o sostituito: riparti dall'inizio.
                             if let Some(fresh) = reopen_from_start(&log_path) {
                                 reader = fresh;
                             }
                         }
+                        known_identity = Some(identity);
                     }
                     // File sparito (emulatore chiuso): non lasciare l'overlay
                     // a schermo mentre si aspetta che il log ricompaia.
                     Err(_) => {
-                        active_game = None;
+                        active_status = None;
                         pending_game_id = None;
-                        hide_overlay(&app);
-                        if !refresh_reader(&app, generation, &emulator, &log_path, &mut reader) {
+                        pending_hardcore = false;
+                        unload_game(&app);
+                        if !refresh_reader(
+                            &app,
+                            generation,
+                            &emulator_id,
+                            &emulator,
+                            &log_path,
+                            &mut reader,
+                        ) {
                             return;
                         }
+                        known_identity = log_file_identity(&log_path);
                     }
                 }
                 thread::sleep(Duration::from_millis(500));
                 continue;
             }
-            Ok(_) => {
+            Ok(Some(line)) => {
+                clear_watcher_error(&app, &emulator_id, &emulator, &log_path);
+
                 // "Game X loaded" ha lo stesso formato su RetroArch e PCSX2
                 if line.contains("loaded") && line.contains("Game ") {
-                    if let Some(id) = parse_game_loaded(&line) {
+                    if let Some((id, hardcore)) = parse_game_loaded(&line) {
+                        if is_new_game(active_status.as_ref(), id) {
+                            active_status = None;
+                            hide_overlay(&app);
+                        }
                         pending_game_id = Some(id);
+                        pending_hardcore = hardcore;
                     }
                 }
 
@@ -247,115 +500,137 @@ fn watch_log(
                 // Va nascosto anche l'overlay: resta always-on-top e click-through.
                 if is_game_unload(&line) {
                     pending_game_id = None;
-                    active_game = None;
-                    hide_overlay(&app);
+                    pending_hardcore = false;
+                    active_status = None;
+                    unload_game(&app);
                 }
 
                 // --- Stato gioco / totale achievement (formato diverso per emulatore) ---
                 if is_progress_trigger(&kind, &line) {
                     if let Some(game_id) = pending_game_id.take() {
-                        let (api_key, username) = current_credentials(&app);
-                        let fallback = || (format!("Game {}", game_id), String::new(), 0, 0);
-
-                        let (game_title, game_icon, unlocked, total) =
-                            if api_key.is_empty() || username.is_empty() {
-                                eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
-                                emit_watcher_status(
-                                    &app,
-                                    &emulator,
-                                    &log_path,
-                                    "error",
-                                    "Credenziali RetroAchievements non impostate".into(),
-                                );
-                                fallback()
-                            } else {
-                                match rt.block_on(get_game_progress(game_id, &api_key, &username)) {
-                                    Ok(progress) => progress,
-                                    Err(e) => {
-                                        eprintln!("Errore recupero progresso gioco: {}", e);
-                                        emit_watcher_status(
-                                            &app,
-                                            &emulator,
-                                            &log_path,
-                                            "error",
-                                            format!("Errore RetroAchievements: {}", e),
-                                        );
-                                        fallback()
-                                    }
-                                }
-                            };
+                        let hardcore = pending_hardcore;
+                        pending_hardcore = false;
+                        let status = load_game_status(
+                            &app,
+                            rt,
+                            &emulator_id,
+                            &emulator,
+                            &log_path,
+                            game_id,
+                            hardcore,
+                        );
 
                         sync_overlay_position(&app, &target);
-
-                        let status = GameStatus {
-                            game_id,
-                            game_title,
-                            game_icon,
-                            unlocked,
-                            total,
-                        };
-                        let _ = app.emit("game-loaded", status);
-                        active_game = Some(game_id);
+                        let _ = app.emit(GAME_LOADED_EVENT, status.clone());
+                        active_status = Some(status);
                     }
                 }
 
                 // --- Sblocco achievement: stesso formato per entrambi ---
                 if line.contains("Awarding achievement") {
                     if let Some(id) = find_id(&line) {
-                        sync_overlay_position(&app, &target);
+                        // Il log puo' essere riletto (rotazione o errore): lo
+                        // stesso id non deve produrre un secondo toast.
+                        if !already_awarded(&mut recent_awards, id) {
+                            sync_overlay_position(&app, &target);
 
-                        let (api_key, username) = current_credentials(&app);
+                            // Il log e' la fonte autorevole dello sblocco: aggiorna
+                            // subito il contatore, anche se la chiamata API per i
+                            // dettagli dovesse fallire.
+                            let completed_status = if let Some(status) = active_status.as_mut() {
+                                let incremented = increment_unlocked(status);
+                                let _ = app.emit(GAME_PROGRESS_EVENT, status.clone());
+                                if incremented && is_game_completed(status) {
+                                    Some(status.clone())
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            };
 
-                        if !api_key.is_empty() && !username.is_empty() {
-                            match rt.block_on(get_achievement(id, &api_key, &username)) {
-                                Ok(result) => {
-                                    remember_achievement(&app, &result);
-                                    let _ = app.emit("achievement-sent", result);
+                            let (api_key, username) = current_credentials(&app);
+
+                            if !api_key.is_empty() && !username.is_empty() {
+                                match rt.block_on(get_achievement(id, &api_key, &username)) {
+                                    Ok(result) => {
+                                        remember_achievement(&app, &result, true);
+                                        let _ = app.emit("achievement-sent", result);
+                                    }
+                                    Err(e) => {
+                                        log_line!("Errore recupero achievement: {}", e);
+                                        emit_watcher_status(
+                                            &app,
+                                            &emulator_id,
+                                            &emulator,
+                                            &log_path,
+                                            "error",
+                                            format!("Errore RetroAchievements: {}", e),
+                                        );
+                                    }
                                 }
-                                Err(e) => {
-                                    eprintln!("Errore recupero achievement: {}", e);
-                                    emit_watcher_status(
-                                        &app,
-                                        &emulator,
-                                        &log_path,
-                                        "error",
-                                        format!("Errore RetroAchievements: {}", e),
-                                    );
-                                }
+                            } else {
+                                log_line!("Credenziali RA non impostate, salto il recupero dettagli achievement");
+                                emit_watcher_status(
+                                    &app,
+                                    &emulator_id,
+                                    &emulator,
+                                    &log_path,
+                                    "error",
+                                    "Credenziali RetroAchievements non impostate".into(),
+                                );
                             }
-                        } else {
-                            eprintln!("Credenziali RA non impostate, salto il recupero dettagli achievement");
-                            emit_watcher_status(
-                                &app,
-                                &emulator,
-                                &log_path,
-                                "error",
-                                "Credenziali RetroAchievements non impostate".into(),
-                            );
+
+                            // Dopo achievement-sent: il completamento non deve
+                            // comparire prima dell'ultimo achievement.
+                            if let Some(status) = completed_status {
+                                let _ = app.emit(GAME_COMPLETED_EVENT, status);
+                            }
                         }
                     }
                 }
             }
             Err(e) => {
-                eprintln!("Errore di lettura su '{}': {}", log_path, e);
+                log_line!("Errore di lettura su '{}': {}", log_path, e);
                 emit_watcher_status(
                     &app,
+                    &emulator_id,
                     &emulator,
                     &log_path,
                     "error",
                     format!("Errore di lettura del log: {}", e),
                 );
-                // Riprova a riaprire il file: un handle rotto non deve fermare il watcher.
-                match reopen_from_start(&log_path) {
-                    Some(fresh) => reader = fresh,
+                // Riapri alla posizione raggiunta, non dall'inizio: rileggere
+                // tutto duplicherebbe toast e storico per le righe gia' viste.
+                // Se la posizione non e' recuperabile, meglio perdere qualche
+                // riga che ripeterla.
+                let reopened = match reader.stream_position() {
+                    Ok(position) => reopen_at(&log_path, position),
+                    Err(_) => open_log_at_end(&log_path),
+                };
+                match reopened {
+                    Some(fresh) => {
+                        reader = fresh;
+                        known_identity = log_file_identity(&log_path);
+                    }
                     None => {
-                        // Il file non si riapre: emulatore chiuso, nascondi l'overlay.
-                        active_game = None;
+                        // Il file non si riapre: emulatore chiuso, nascondi
+                        // l'overlay e svuota la Dashboard.
+                        active_status = None;
                         pending_game_id = None;
-                        hide_overlay(&app);
-                        if !refresh_reader(&app, generation, &emulator, &log_path, &mut reader) {
+                        pending_hardcore = false;
+                        unload_game(&app);
+                        if !refresh_reader(
+                            &app,
+                            generation,
+                            &emulator_id,
+                            &emulator,
+                            &log_path,
+                            &mut reader,
+                        ) {
                             return;
                         }
+                        known_identity = log_file_identity(&log_path);
                     }
                 }
                 thread::sleep(Duration::from_millis(500));
@@ -384,7 +659,7 @@ pub(crate) fn spawn_watchers(app: &AppHandle) {
     let _ = app.emit(WATCHER_STATUS_RESET_EVENT, ());
 
     let emulators = load_emulators(app).unwrap_or_else(|e| {
-        eprintln!("Configurazione emulatori non leggibile: {}", e);
+        log_line!("Configurazione emulatori non leggibile: {}", e);
         default_emulators()
     });
 
@@ -394,6 +669,7 @@ pub(crate) fn spawn_watchers(app: &AppHandle) {
             watch_log(
                 handle,
                 generation,
+                emulator.id,
                 emulator.log_path,
                 emulator.name,
                 emulator.target,
@@ -416,13 +692,15 @@ fn find_id(line: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     #[test]
     fn parse_game_loaded_estrae_l_id() {
         assert_eq!(
             parse_game_loaded("[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled"),
-            Some(4033)
+            Some((4033, true))
         );
+        assert_eq!(parse_game_loaded("[INFO] Game 7 loaded"), Some((7, false)));
     }
 
     #[test]
@@ -469,5 +747,109 @@ mod tests {
         assert!(is_game_unload("GAME STOPPED"));
         assert!(!is_game_unload("[INFO] [RCHEEVOS] Game 4033 loaded"));
         assert!(!is_game_unload("Awarding achievement 12345: First Blood"));
+    }
+
+    fn game_status(unlocked: u32, total: u32) -> GameStatus {
+        GameStatus {
+            game_id: 4033,
+            game_title: "Sonic".into(),
+            game_icon: String::new(),
+            unlocked,
+            total,
+            hardcore: false,
+        }
+    }
+
+    #[test]
+    fn incrementa_gli_obiettivi_sbloccati() {
+        let mut status = game_status(2, 10);
+        assert!(increment_unlocked(&mut status));
+        assert_eq!(status.unlocked, 3);
+    }
+
+    #[test]
+    fn non_supera_il_totale_degli_obiettivi() {
+        let mut status = game_status(10, 10);
+        assert!(!increment_unlocked(&mut status));
+        assert_eq!(status.unlocked, 10);
+    }
+
+    #[test]
+    fn non_incrementa_senza_totale_noto() {
+        let mut status = game_status(0, 0);
+        assert!(!increment_unlocked(&mut status));
+        assert_eq!(status.unlocked, 0);
+    }
+
+    #[test]
+    fn riconosce_il_gioco_completato() {
+        assert!(is_game_completed(&game_status(10, 10)));
+        assert!(!is_game_completed(&game_status(9, 10)));
+        assert!(!is_game_completed(&game_status(0, 0)));
+    }
+
+    #[test]
+    fn riconosce_un_gioco_diverso() {
+        let status = game_status(0, 10);
+        assert!(!is_new_game(Some(&status), 4033));
+        assert!(is_new_game(Some(&status), 1));
+        assert!(!is_new_game(None, 4033));
+    }
+
+    #[test]
+    fn legge_righe_non_utf8_senza_errore() {
+        let mut reader = Cursor::new(b"riga valida\nAwarding achievement 1: caf\xe9\n".to_vec());
+
+        assert_eq!(
+            read_next_line(&mut reader).unwrap().as_deref(),
+            Some("riga valida\n")
+        );
+        let line = read_next_line(&mut reader).unwrap().unwrap();
+        assert!(line.contains("Awarding achievement 1"));
+        assert_eq!(read_next_line(&mut reader).unwrap(), None);
+    }
+
+    #[test]
+    fn attende_una_riga_incompleta() {
+        let mut reader = Cursor::new(b"Game 4033 loa".to_vec());
+        assert_eq!(read_next_line(&mut reader).unwrap(), None);
+
+        // Il resto arriva dopo: la riga si legge intera, non a meta'.
+        reader.get_mut().extend_from_slice(b"ded\n");
+        assert_eq!(
+            read_next_line(&mut reader).unwrap().as_deref(),
+            Some("Game 4033 loaded\n")
+        );
+    }
+
+    #[test]
+    fn ignora_gli_sblocchi_gia_visti() {
+        let mut recent = VecDeque::new();
+        assert!(!already_awarded(&mut recent, 1));
+        assert!(already_awarded(&mut recent, 1));
+        assert!(!already_awarded(&mut recent, 2));
+    }
+
+    #[test]
+    fn trova_l_inizio_dell_ultima_riga() {
+        let mut complete = Cursor::new(b"abc\ndef\n".to_vec());
+        assert_eq!(last_line_start(&mut complete, 8).unwrap(), 8);
+
+        let mut partial = Cursor::new(b"abc\ndef".to_vec());
+        assert_eq!(last_line_start(&mut partial, 7).unwrap(), 4);
+
+        let mut no_newline = Cursor::new(b"abc".to_vec());
+        assert_eq!(last_line_start(&mut no_newline, 3).unwrap(), 0);
+
+        let mut empty = Cursor::new(Vec::new());
+        assert_eq!(last_line_start(&mut empty, 0).unwrap(), 0);
+    }
+
+    #[test]
+    fn riapre_il_log_se_cambia_o_si_accorcia() {
+        assert!(should_reopen(Some(1), 2, 100, 50));
+        assert!(should_reopen(Some(1), 1, 40, 50));
+        assert!(!should_reopen(Some(1), 1, 100, 50));
+        assert!(!should_reopen(None, 1, 100, 50));
     }
 }

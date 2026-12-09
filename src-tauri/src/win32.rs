@@ -1,5 +1,6 @@
 //! Aggancio alle finestre degli emulatori tramite API Win32.
 
+use crate::state::WindowTarget;
 use winapi::shared::minwindef::{BOOL, LPARAM};
 use winapi::shared::windef::{HWND, POINT, RECT};
 use winapi::um::handleapi::CloseHandle;
@@ -7,13 +8,22 @@ use winapi::um::processthreadsapi::OpenProcess;
 use winapi::um::psapi::GetModuleBaseNameW;
 use winapi::um::winnt::{PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
 use winapi::um::winuser::{
-    ClientToScreen, EnumWindows, GetClientRect, GetWindowTextW, GetWindowThreadProcessId,
-    IsWindowVisible,
+    ClientToScreen, EnumWindows, GetAncestor, GetClientRect, GetForegroundWindow, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible, GA_ROOT,
 };
 
 struct SearchData {
     target_title: String,
     found_hwnd: Option<HWND>,
+}
+
+fn window_title(hwnd: HWND) -> Option<String> {
+    let mut buffer: [u16; 512] = [0; 512];
+    let len = unsafe { GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32) };
+    if len <= 0 {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&buffer[..len as usize]))
 }
 
 unsafe extern "system" fn enum_window_callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -22,10 +32,7 @@ unsafe extern "system" fn enum_window_callback(hwnd: HWND, lparam: LPARAM) -> BO
         return 1;
     }
 
-    let mut buffer: [u16; 512] = [0; 512];
-    let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
-    if len > 0 {
-        let title = String::from_utf16_lossy(&buffer[..len as usize]);
+    if let Some(title) = window_title(hwnd) {
         if title.contains(&data.target_title) {
             data.found_hwnd = Some(hwnd);
             return 0; // Trovata, ferma tutto
@@ -141,5 +148,56 @@ pub(crate) fn get_client_rect_by_process(process_name: &str) -> Option<RECT> {
             &mut data as *mut ProcessSearchData as LPARAM,
         );
         data.found_hwnd.and_then(|hwnd| client_rect(hwnd))
+    }
+}
+
+/// Confronta il bersaglio con la finestra indicata. Estratto dal controllo
+/// Win32 per poterlo testare senza finestre reali.
+fn window_matches_target(target: &WindowTarget, title: &str, process: Option<&str>) -> bool {
+    match target {
+        WindowTarget::WindowTitle(expected) => title.contains(expected),
+        WindowTarget::ProcessName(expected) => {
+            let expected = expected.to_lowercase();
+            process.is_some_and(|name| name.to_lowercase().contains(&expected))
+        }
+    }
+}
+
+/// Vero se la finestra in primo piano e' quella dell'emulatore configurato.
+/// L'overlay non deve comparire sopra altre applicazioni quando l'utente
+/// cambia finestra.
+pub(crate) fn is_target_foreground(target: &WindowTarget) -> bool {
+    // Se il focus e' su una finestra figlia (capita con alcuni renderer),
+    // risali alla finestra top-level prima di confrontare titolo e processo.
+    let hwnd = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOT) };
+    if hwnd.is_null() {
+        return false;
+    }
+
+    let title = window_title(hwnd).unwrap_or_default();
+    let process = match target {
+        WindowTarget::ProcessName(_) => get_process_name(hwnd),
+        WindowTarget::WindowTitle(_) => None,
+    };
+
+    window_matches_target(target, &title, process.as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn riconosce_il_titolo_in_primo_piano() {
+        let target = WindowTarget::WindowTitle("RetroArch".into());
+        assert!(window_matches_target(&target, "RetroArch 1.19.0", None));
+        assert!(!window_matches_target(&target, "Visual Studio Code", None));
+    }
+
+    #[test]
+    fn riconosce_il_processo_in_primo_piano() {
+        let target = WindowTarget::ProcessName("pcsx2".into());
+        assert!(window_matches_target(&target, "", Some("pcsx2-qt.exe")));
+        assert!(!window_matches_target(&target, "", Some("explorer.exe")));
     }
 }

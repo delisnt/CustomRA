@@ -8,15 +8,13 @@ export function useToastSettingsSync() {
   const setSettings = useStore((state) => state.setSettings);
 
   useEffect(() => {
-    let unlistenPromise: Promise<() => void>;
-
     (async () => {
       const store = await load("settings.json", { autoSave: false });
       const saved = await store.get<ToastSettings>("toastSettings");
       if (saved) setSettings(saved);
     })();
 
-    unlistenPromise = listen<ToastSettings>(
+    const unlistenPromise = listen<ToastSettings>(
       "toast-settings-updated",
       (event) => {
         setSettings(event.payload);
@@ -26,5 +24,5 @@ export function useToastSettingsSync() {
     return () => {
       unlistenPromise.then((f) => f());
     };
-  }, []);
+  }, [setSettings]);
 }

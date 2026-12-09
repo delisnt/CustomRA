@@ -1,5 +1,6 @@
 mod commands;
 mod config;
+mod logging;
 mod overlay;
 mod retroachievements;
 mod secret;
@@ -8,8 +9,12 @@ mod tray;
 mod watcher;
 mod win32;
 
+use crate::logging::log_line;
 use crate::overlay::OVERLAY_WINDOW;
-use crate::state::{AppState, API_KEY_ENC, CREDENTIALS_STORE, LEGACY_API_KEY, USERNAME_KEY};
+use crate::state::{
+    Achievement, AppState, API_KEY_ENC, CREDENTIALS_STORE, HISTORY_KEY, HISTORY_LIMIT,
+    HISTORY_STORE, LEGACY_API_KEY, USERNAME_KEY,
+};
 use crate::watcher::spawn_watchers;
 use tauri::Manager;
 use tauri_plugin_store::StoreExt;
@@ -36,12 +41,16 @@ pub fn run() {
             commands::simulate_achievement,
             commands::simulate_game_status,
             commands::save_credentials,
+            commands::delete_credentials,
             commands::verify_credentials,
             commands::get_credentials,
             commands::save_emulators,
             commands::get_emulators,
+            commands::detect_emulators,
+            commands::probe_emulator,
             commands::get_watcher_statuses,
-            commands::get_achievement_history
+            commands::get_achievement_history,
+            commands::open_log_folder
         ])
         // Chiudere la finestra la nasconde soltanto: l'app resta nella tray e
         // continua a seguire i log. Per uscire c'è la voce "Esci".
@@ -55,6 +64,32 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // Log su file prima di tutto: anche gli errori di avvio finiscono li'.
+            match app.path().app_log_dir() {
+                Ok(dir) => {
+                    if let Err(e) = logging::init(&dir) {
+                        eprintln!("Log su file non disponibile: {}", e);
+                    }
+                }
+                Err(e) => eprintln!("Cartella log non disponibile: {}", e),
+            }
+
+            // Storico achievement persistente: se il file non si legge si
+            // riparte da uno storico vuoto.
+            if let Ok(store) = app.store(HISTORY_STORE) {
+                if let Some(value) = store.get(HISTORY_KEY) {
+                    match serde_json::from_value::<Vec<Achievement>>(value) {
+                        Ok(items) => {
+                            let state = app.state::<AppState>();
+                            let mut history = state.history.lock().unwrap();
+                            history.clear();
+                            history.extend(items.into_iter().take(HISTORY_LIMIT));
+                        }
+                        Err(e) => log_line!("Storico achievement non leggibile: {}", e),
+                    }
+                }
+            }
+
             let store = app.store(CREDENTIALS_STORE)?;
             let state = app.state::<AppState>();
 
@@ -66,7 +101,7 @@ pub fn run() {
                     Ok(key) if !key.is_empty() => Some(key),
                     Ok(_) => None,
                     Err(e) => {
-                        eprintln!("API key salvata non decifrabile: {}", e);
+                        log_line!("API key salvata non decifrabile: {}", e);
                         None
                     }
                 });
@@ -85,12 +120,12 @@ pub fn run() {
                             store.delete(LEGACY_API_KEY);
                             match store.save() {
                                 Ok(_) => api_key = Some(plain),
-                                Err(e) => eprintln!("Migrazione API key fallita: {}", e),
+                                Err(e) => log_line!("Migrazione API key fallita: {}", e),
                             }
                         }
                         // Se la cifratura non riesce teniamo quella in chiaro: meglio
                         // funzionare che perdere le credenziali dell'utente.
-                        Err(e) => eprintln!("Cifratura API key fallita: {}", e),
+                        Err(e) => log_line!("Cifratura API key fallita: {}", e),
                     }
                 }
             }

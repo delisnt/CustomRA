@@ -40,9 +40,12 @@ pub struct AppState {
   viene decifrata da `credentials.json`).
 - `watcher_generation`: generazione corrente dei watcher. Ogni riavvio la
   incrementa; i thread vecchi la confrontano con la propria e terminano.
-- `watcher_statuses`: ultimo stato noto per `log_path`, letto dalla Dashboard.
-- `history`: ultimi 20 achievement sbloccati nella sessione (dal più recente),
-  alimentato da `remember_achievement`.
+- `watcher_statuses`: ultimo stato noto per `id` dell'emulatore, letto dalla
+  Dashboard. La chiave è l'id e non `log_path`: due emulatori possono puntare
+  allo stesso file di log.
+- `history`: ultimi 20 achievement sbloccati (dal più recente), alimentato da
+  `remember_achievement` e persistito in `history.json`, così sopravvive al
+  riavvio dell'app.
 
 ## Comandi Tauri
 
@@ -51,13 +54,17 @@ Registrati in `invoke_handler`:
 | Comando | Parametri | Ritorna | Cosa fa |
 |---|---|---|---|
 | `save_credentials` | `apiKey: string \| null`, `username: string` | `()` | Cifra con DPAPI la nuova chiave (se non vuota), salva l'username e aggiorna lo stato. Una chiave assente/vuota significa "mantieni quella salvata". |
+| `delete_credentials` | — | `()` | Rimuove da `credentials.json` la chiave cifrata, l'eventuale chiave legacy in chiaro e lo username, e svuota lo stato in memoria. |
 | `get_credentials` | — | `CredentialsInfo { username, has_api_key }` | Dice solo *se* esiste una chiave, mai il valore. |
 | `verify_credentials` | `apiKey: string \| null`, `username: string` | `()` | Chiama `API_GetUserProfile` e conferma la coppia username/API key. Se `apiKey` è vuota usa quella salvata. |
 | `save_emulators` | `emulators: EmulatorConfig[]` | `()` | Espande le variabili d'ambiente, salva in `emulators.json` e riavvia i watcher. |
 | `get_emulators` | — | `EmulatorConfig[]` | Legge la configurazione e espande i percorsi. |
+| `detect_emulators` | — | `EmulatorConfig[]` | Cerca RetroArch, PCSX2 e Dolphin nei percorsi più comuni e restituisce solo quelli con un log esistente. |
+| `probe_emulator` | `emulator: EmulatorConfig` | `EmulatorProbe { log_path, log_exists, window_found }` | Verifica che il log sia leggibile e che la finestra/processo sia agganciabile. |
 | `get_watcher_statuses` | — | `WatcherStatus[]` | Ultimo stato noto di ogni watcher, per la Dashboard al montaggio. |
 | `get_achievement_history` | — | `Achievement[]` | Storico in memoria degli achievement sbloccati (max 20, dal più recente). |
-| `simulate_achievement` | `cheevo: Achievement` | — | Emette `achievement-sent` (usato dalla Dashboard per provare i toast). |
+| `open_log_folder` | — | `()` | Apre Esplora risorse sulla cartella del log, selezionando il file. |
+| `simulate_achievement` | `cheevo: Achievement` | - | Emette `achievement-sent` (usato dalla Dashboard per provare i toast); aggiorna lo storico in memoria ma non scrive `history.json`. |
 | `simulate_game_status` | `status: GameStatus` | — | Emette `game-loaded`. |
 
 ## Watcher dei log
@@ -71,18 +78,19 @@ Il ciclo di vita di un thread:
    ogni 2 s). Se nel frattempo i watcher sono stati riavviati, termina.
 2. **Lettura in coda (tail)**: legge riga per riga da `BufReader`, dormendo
    500 ms quando non c'è niente di nuovo.
-3. **Log ruotato/troncato**: a EOF confronta la lunghezza del file con la
-   posizione corrente; se il file è più corto, riapre dall'inizio.
+3. **Log ruotato/troncato**: a EOF confronta lunghezza e identità del file
+   (creation time su Windows); se è più corto o è un altro file, riapre
+   dall'inizio.
 4. **File sparito**: nasconde l'overlay e torna in attesa che ricompaia.
 5. **Riavvio configurazione**: a ogni riga controlla `is_stale()`; se la
    generazione è cambiata, esce.
-6. **Riallineamento overlay**: mentre un gioco è attivo (`active_game` è
+6. **Riallineamento overlay**: mentre un gioco è attivo (`active_status` è
    impostato) riallinea l'overlay alla finestra dell'emulatore ogni secondo.
 
 ### Stato dei watcher
 
 Ogni watcher emette l'evento `watcher-status` con
-`{ emulator, log_path, kind, message }`:
+`{ id, emulator, log_path, kind, message }`:
 
 | `kind` | Quando |
 |---|---|
@@ -92,16 +100,20 @@ Ogni watcher emette l'evento `watcher-status` con
 
 La Dashboard ascolta l'evento e mostra nome emulatore, stato e messaggio,
 così un percorso sbagliato o un errore API non restano solo su stderr. Lo
-stato è anche conservato in `AppState.watcher_statuses` e letto con
-`get_watcher_statuses` al montaggio (gli eventi di avvio possono precedere il
-listener). Quando si salva la configurazione i watcher ripubblicano
-`watcher-status-reset` e gli stati vecchi vengono scartati.
+stato è anche conservato in `AppState.watcher_statuses` (per `id`
+dell'emulatore) e letto con `get_watcher_statuses` al montaggio (gli eventi di
+avvio possono precedere il listener). Quando si salva la configurazione i
+watcher ripubblicano `watcher-status-reset` e gli stati vecchi vengono scartati.
+Dopo un errore transitorio, il primo evento letto con successo riporta lo stato
+a `watching`.
 
-Per emulatore tiene uno stato locale `pending_game_id`: viene impostato da
-`Game <id> loaded`, azzerato sulle righe di chiusura gioco e consumato al
-primo trigger di progresso. Sulla chiusura gioco (`is_game_unload`) il watcher
-azzera l'id e chiama `hide_overlay`, così la finestra trasparente non resta
-sopra lo schermo a emulatore chiuso.
+Per emulatore tiene due stati locali: `pending_game_id` (impostato da
+`Game <id> loaded` e consumato al primo trigger di progresso) e
+`active_status`, lo `GameStatus` del gioco in corso. Sulla chiusura gioco
+(`is_game_unload`), o quando il log sparisce, il watcher azzera entrambi e
+chiama `unload_game`: nasconde l'overlay ed emette `game-unloaded`, così la
+Dashboard non continua a mostrare l'ultimo gioco e la finestra trasparente non
+resta sopra lo schermo a emulatore chiuso.
 
 ### Parsing delle righe
 
@@ -112,16 +124,31 @@ sopra lo schermo a emulatore chiuso.
 | Trigger progresso | `is_progress_trigger(kind, line)` | PCSX2: `achievements active`; RetroArch/Dolphin/Custom: `achievements unlocked` o `obiettivi sbloccati` |
 | Achievement sbloccato | `find_id` | `Awarding achievement 12345: First Blood` |
 
+`parse_game_loaded` restituisce anche il flag **hardcore** quando la riga
+contiene `hardcore enabled`; il flag finisce in `GameStatus` e alimenta il
+badge Hardcore di Dashboard e toast di stato gioco.
+
+Le righe sono lette come byte e convertite in modo lossy: un log non UTF-8 non
+fa fallire il watcher. Una riga senza `\n` (l'emulatore la sta ancora
+scrivendo) viene rimessa in attesa e riletta quando è completa. Se una lettura
+fallisce il file viene riaperto alla posizione raggiunta, non dall'inizio, così
+non si duplicano toast e storico; gli id degli achievement già gestiti vengono
+ricordati per la stessa ragione.
+
 Quando il trigger di progresso scatta con un `pending_game_id`, il backend:
 
 1. legge credenziali e id gioco;
 2. chiama `get_game_progress` (se le credenziali ci sono);
 3. sincronizza la posizione dell'overlay;
-4. emette `game-loaded` con `GameStatus`.
+4. emette `game-loaded` con `GameStatus` e salva lo stato in `active_status`.
 
 Quando una riga contiene `Awarding achievement`, il backend estrae l'id,
-sincronizza l'overlay e, se ci sono credenziali, chiama `get_achievement` ed
-emette `achievement-sent`.
+incrementa `active_status.unlocked` (senza superare il totale) ed emette
+`game-progress-updated`, così il contatore della Dashboard resta aggiornato
+senza mostrare un toast. Se l'incremento porta `unlocked` al totale emette
+anche `game-completed`, che l'Overlay trasforma in un toast di completamento.
+Poi sincronizza l'overlay e, se ci sono credenziali, chiama `get_achievement`
+ed emette `achievement-sent`.
 
 Senza credenziali non si chiama l'API: si emette comunque il gioco corrente con
 titolo di ripiego `Game <id>` e progresso `0/0`, e si logga un avviso su stderr.
@@ -163,7 +190,8 @@ finisce su stderr e la chiave va re-inserita.
 ## API RetroAchievements
 
 Client HTTP condiviso (`OnceLock`) con timeout di 10 s e user agent
-`customRA/<versione>`.
+`customRA/<versione>`. `throttle()` serializza le richieste con almeno 1
+secondo tra una e l'altra, come chiede RetroAchievements.
 
 | Endpoint | Usato per | URL |
 |---|---|---|
@@ -185,26 +213,43 @@ il toast mostrerebbe un'immagine rotta.
 
 0. Registra `tauri-plugin-single-instance` per primo: una seconda istanza porta
    in primo piano la finestra `main` invece di duplicare watcher e overlay.
-1. Legge `credentials.json`.
-2. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
+1. Inizializza il log su file nella cartella `app_log_dir` (su Windows
+   `%LOCALAPPDATA%\com.danie.customRA\logs`). Se fallisce, resta solo stderr:
+   il logging non deve impedire l'avvio.
+2. Legge `credentials.json`.
+3. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
    delle versioni precedenti.
-3. Carica username e chiave in `AppState`.
-4. Configura l'overlay (click-through, fuori dalla taskbar).
-5. Crea l'icona nella tray e il menu Mostra/Esci.
-6. Avvia i watcher.
+4. Carica username e chiave in `AppState`.
+5. Configura l'overlay (click-through, fuori dalla taskbar, non focusable).
+6. Crea l'icona nella tray e il menu Mostra/Esci.
+7. Avvia i watcher.
 
 Una configurazione illeggibile non blocca l'avvio: si riparte dai default.
+
+## Log
+
+I moduli chiamano `log_line!` (definito in `logging.rs`) al posto di
+`eprintln!`: scrive su stderr e, se il file è inizializzato, anche su
+`customra.log` con timestamp locale. Oltre 5 MB il file viene ruotato in
+`customra.log.1`, anche durante una sessione lunga. Il comando
+`open_log_folder` apre Esplora risorse sulla cartella del log selezionando il
+file.
 
 ## Test
 
 I test stanno accanto al codice che coprono: `#[cfg(test)] mod tests` in
-`config.rs` e `watcher.rs`. Coprono:
+`config.rs`, `watcher.rs` e `win32.rs`. Coprono:
 
 - `parse_game_loaded` (id estratto, righe senza gioco ignorate);
 - `find_id` (id estratto, righe rotte ignorate);
 - `is_progress_trigger` per PCSX2 e RetroArch/Dolphin;
 - `is_game_unload`;
-- `expand_env_vars` (una e più variabili, variabili sconosciute, `%` isolate).
+- `expand_env_vars` (una e più variabili, variabili sconosciute, `%` isolate);
+- `read_next_line` (righe non UTF-8, righe incomplete);
+- `already_awarded` (deduplica degli sblocchi);
+- `increment_unlocked` (contatore senza superare il totale);
+- `is_game_completed` (completamento al raggiungimento del totale);
+- `first_existing_log` (rilevamento solo di file esistenti);
+- `window_matches_target` (titolo o processo in primo piano).
 
-Si lanciano con `cargo test` dentro `src-tauri/`. Non ci sono test per watcher,
-API o frontend.
+Si lanciano con `cargo test` dentro `src-tauri/`. API e overlay non hanno test.

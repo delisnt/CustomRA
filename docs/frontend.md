@@ -55,28 +55,25 @@ Dashboard
     ├── CredentialsForm      username + API key
     ├── ToastSettingsForm     aspetto dei toast
     │   └── ToastPreview      anteprima statica dei toast
+    ├── EmulatorSettingsForm percorso log, bersaglio, rilevamento automatico, prova aggancio
     ├── StartupSettings       avvio automatico con Windows
-    └── EmulatorSettingsForm percorso log, bersaglio (titolo/processo), tipo
+    └── LogSettings           apre la cartella dei log
 
 Overlay
 └── ToastQueue               coda animata (Framer Motion / AnimatePresence)
     ├── AchievementToast
-    │   └── AchievementToastContainer + stile scelto
+    │   └── AchievementToastContainer + tema da toastThemes
     └── GameStatusToast
-        └── AchievementToastContainer + stile scelto
+        └── AchievementToastContainer + tema da toastThemes
 ```
 
 ### Toast
 
-`AchievementToast` e `GameStatusToast` leggono `settings.style` dallo store e
-scelgono il contenuto:
-
-| Stile | Achievement | Stato gioco |
-|---|---|---|
-| `classic` | `AchievementToastBadge` + `AchievementToastBody` | `GameStatusToastBody` |
-| `ps4` | `PS4ToastStyle` | `PS4GameStatusStyle` |
-| `ps5` | `PS5ToastStyle` | `PS5GameStatusStyle` |
-| `xbox360` | `Xbox360ToastStyle` | `Xbox360GameStatusStyle` |
+`AchievementToast` e `GameStatusToast` sono **un solo componente per tipo**:
+leggono `settings.style` e prendono classi e testi da
+`src/constants/toastThemes.ts` (`ACHIEVEMENT_THEMES` e `GAME_STATUS_THEMES`).
+Aggiungere uno stile significa aggiungere una voce alla tabella, non un nuovo
+componente.
 
 `AchievementToastContainer` è il wrapper comune: applica colore, font,
 larghezza/altezza dalle impostazioni e l'animazione di entrata/uscita
@@ -111,6 +108,7 @@ Dashboard lo legge con `get_achievement_history`.
 |---|---|---|
 | `useAchievement` | Overlay | ascolta `achievement-sent` e accoda il toast |
 | `useGameStatus` | Overlay | ascolta `game-loaded` e accoda il toast |
+| `useGameCompleted` | Overlay | ascolta `game-completed` e accoda un toast "gioco completato" |
 | `useToastSettingsSync` | Overlay | carica `toastSettings` da `settings.json` all'avvio e ascolta `toast-settings-updated` |
 | `useToastAutoDismiss` | Overlay | un solo timer legato al toast in testa: dopo `durationMs` fa `pop()` |
 
@@ -169,14 +167,18 @@ Lo stile Xbox 360 non usa il trofeo: mostra i punti come `NG`.
 La sezione dashboard mostra:
 
 - **Gioco corrente** — titolo, icona e progresso (`unlocked/total`) ricevuti da
-  `game-loaded`, oppure "Nessun gioco rilevato";
+  `game-loaded`, aggiornati da `game-progress-updated` a ogni sblocco e azzerati
+  da `game-unloaded` alla chiusura del gioco; se il log segnala `hardcore
+  enabled` compare il badge **Hardcore**;
 - **Banner credenziali** — se `get_credentials` risponde `has_api_key: false`
   compare un avviso che porta a Impostazioni;
 - **Stato emulatori** — ascolta `watcher-status` e mostra un pallino
-  verde/giallo/rosso con nome e messaggio per ogni log;
+  verde/giallo/rosso con nome e messaggio per ogni emulatore (chiave `id`,
+  quindi due emulatori possono condividere lo stesso log);
 - **Achievement recenti** — legge `get_achievement_history` al montaggio e
   ascolta `achievement-sent` per aggiungere i nuovi in cima (max 20, badge,
-  titolo, descrizione e punti).
+  titolo, descrizione e punti). Lo storico è persistito in `history.json`,
+  quindi resta anche dopo un riavvio.
 
 I pulsanti di simulazione (`simulate_achievement` / `simulate_game_status`)
 sono dentro un `details` "Strumenti di sviluppo" visibile solo con
@@ -190,8 +192,33 @@ credenziali** che invoca `verify_credentials`: il backend interroga
 form mostra sotto i campi. Se il campo API key è vuoto la verifica usa la
 chiave già salvata.
 
+Quando esistono credenziali salvate compare anche **Rimuovi credenziali**:
+dopo una conferma invoca `delete_credentials` e svuota il form. È l'unico modo
+per cancellare davvero la API key, visto che salvare con il campo vuoto la
+mantiene.
+
 ## Avvio
 
 `StartupSettings` (sezione "Avvio" delle Impostazioni) usa
 `@tauri-apps/plugin-autostart` per leggere e cambiare l'avvio automatico con
 il sistema operativo. L'app parte ridotta nella tray.
+
+## Diagnostica
+
+`LogSettings` (sezione "Diagnostica") ha il pulsante **Apri cartella log**, che
+invoca `open_log_folder` e apre Esplora risorse sul file di log del backend.
+Serve a leggere gli errori in produzione, dove stderr non è visibile.
+
+## Emulatori
+
+`EmulatorSettingsForm` ha **Rileva automaticamente**, che invoca
+`detect_emulators` e aggiunge RetroArch, PCSX2 e Dolphin solo se il loro log
+esiste davvero nei percorsi comuni. Per ogni emulatore **Prova aggancio**
+invoca `probe_emulator` e mostra se il log è leggibile e se la finestra o il
+processo sono agganciabili in quel momento.
+
+## Error boundary
+
+`App` avvolge il router in `ErrorBoundary`: se un componente lancia durante il
+render, al posto della finestra bianca compare un messaggio con il pulsante
+**Riprova**.

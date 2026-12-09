@@ -50,11 +50,22 @@ function Dashboard() {
   >({});
 
   useEffect(() => {
-    const unlistenPromise = listen<GameStatus>("game-loaded", (event) => {
+    const unlistenGame = listen<GameStatus>("game-loaded", (event) => {
       setGame(event.payload);
     });
+    // Il progresso cambia durante la sessione (uno sblocco alla volta) e non
+    // deve produrre un toast: lo ascolta solo la Dashboard.
+    const unlistenProgress = listen<GameStatus>(
+      "game-progress-updated",
+      (event) => setGame(event.payload),
+    );
+    // A emulatore chiuso la Dashboard torna allo stato vuoto.
+    const unlistenUnloaded = listen("game-unloaded", () => setGame(null));
+
     return () => {
-      unlistenPromise.then((f) => f());
+      unlistenGame.then((f) => f());
+      unlistenProgress.then((f) => f());
+      unlistenUnloaded.then((f) => f());
     };
   }, []);
 
@@ -64,7 +75,7 @@ function Dashboard() {
       (event) => {
         setWatchStatuses((prev) => ({
           ...prev,
-          [event.payload.log_path]: event.payload,
+          [event.payload.id]: event.payload,
         }));
       },
     );
@@ -78,7 +89,7 @@ function Dashboard() {
     invoke<WatcherStatus[]>("get_watcher_statuses")
       .then((list) =>
         setWatchStatuses(
-          Object.fromEntries(list.map((status) => [status.log_path, status])),
+          Object.fromEntries(list.map((status) => [status.id, status])),
         ),
       )
       .catch((err) =>
@@ -131,6 +142,7 @@ function Dashboard() {
     game_icon: "",
     unlocked: 0,
     total: 36,
+    hardcore: false,
   };
 
   const simulateGameStatus = () =>
@@ -160,9 +172,16 @@ function Dashboard() {
                 />
               )}
               <div className="flex flex-col min-w-0">
-                <span className="font-extrabold text-xl truncate">
-                  {game ? game.game_title : "Nessun gioco rilevato"}
-                </span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-extrabold text-xl truncate">
+                    {game ? game.game_title : "Nessun gioco rilevato"}
+                  </span>
+                  {game?.hardcore && (
+                    <span className="text-[10px] uppercase tracking-wide bg-red-700 text-white rounded px-1.5 py-0.5 font-bold shrink-0">
+                      Hardcore
+                    </span>
+                  )}
+                </div>
                 {game && game.total > 0 && (
                   <span className="text-sm">
                     {game.unlocked}/{game.total} obiettivi sbloccati
@@ -190,7 +209,7 @@ function Dashboard() {
                 <h2 className="font-semibold text-lg">Stato emulatori</h2>
                 {statusList.map((status) => (
                   <div
-                    key={status.log_path}
+                    key={status.id}
                     className="flex items-start gap-2 bg-slate-300 rounded px-3 py-2"
                   >
                     <span
@@ -213,7 +232,7 @@ function Dashboard() {
               <h2 className="font-semibold text-lg">Achievement recenti</h2>
               {history.length === 0 ? (
                 <span className="text-sm text-slate-600">
-                  Nessun achievement sbloccato in questa sessione.
+                  Nessun achievement registrato.
                 </span>
               ) : (
                 history.map((achievement) => (

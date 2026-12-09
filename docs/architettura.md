@@ -29,7 +29,7 @@ Definite in `src-tauri/tauri.conf.json`:
 | Finestra | URL | Caratteristiche |
 |---|---|---|
 | `main` | `/` | Finestra normale (800×600), dashboard + impostazioni |
-| `overlay` | `/overlay` | Trasparente, senza decorazioni, senza ombra, sempre in primo piano, fuori dalla taskbar, click-through |
+| `overlay` | `/overlay` | Trasparente, senza decorazioni, senza ombra, sempre in primo piano, fuori dalla taskbar, click-through, non focusable |
 
 All'avvio, in `setup()` (`src-tauri/src/lib.rs`), all'overlay vengono applicati
 `set_ignore_cursor_events(true)` e `set_skip_taskbar(true)`.
@@ -47,6 +47,17 @@ L'overlay viene **posizionato e mostrato** dal backend quando serve: il watcher
 trova la finestra dell'emulatore (per titolo o per nome processo), ne legge la
 client area e fa `set_position` + `set_size` + `show` sulla finestra overlay.
 Nessun `set_focus()`: l'emulatore non deve perdere il focus.
+
+Prima di mostrarlo il backend controlla che la finestra dell'emulatore sia in
+primo piano (`GetForegroundWindow`): se l'utente passa a un'altra applicazione
+l'overlay viene nascosto e ricompare quando torna al gioco. La finestra overlay
+è `focusable: false` (Win32 `WS_EX_NOACTIVATE`), quindi non può rubare il focus
+nemmeno quando viene mostrata.
+
+La webview ha una **CSP esplicita** in `tauri.conf.json`: `default-src 'self'`,
+immagini limitate ai domini RetroAchievements (badge e icone), `style-src` con
+`'unsafe-inline'` per gli stili dinamici dei toast e `connect-src` per l'IPC di
+Tauri. Nonce e hash dei bundle vengono aggiunti da Tauri in fase di build.
 
 ## Flusso di un evento
 
@@ -71,6 +82,9 @@ Eventi Tauri usati:
 | Evento | Emesso da | Ascoltato da |
 |---|---|---|
 | `game-loaded` | watcher / `simulate_game_status` | Dashboard e Overlay |
+| `game-progress-updated` | watcher (dopo ogni sblocco) | Dashboard (aggiorna il contatore senza toast) |
+| `game-unloaded` | watcher (chiusura gioco o log sparito) | Dashboard (torna a "Nessun gioco rilevato") |
+| `game-completed` | watcher (ultimo obiettivo sbloccato) | Overlay (toast di completamento) |
 | `achievement-sent` | watcher / `simulate_achievement` | Overlay |
 | `watcher-status` | watcher | Dashboard (stato/errori degli emulatori) |
 | `toast-settings-updated` | `saveToastSettings()` (frontend) | Overlay |
@@ -91,7 +105,7 @@ API RA, le chiavi maiuscole originali (`Title`, `BadgeName`,
 Tipi principali:
 
 - `Achievement` — id, titolo, descrizione, tipo, punti, badge (URL).
-- `GameStatus` — id gioco, titolo, icona, sbloccati, totali.
+- `GameStatus` - id gioco, titolo, icona, sbloccati, totali, hardcore.
 - `EmulatorConfig` — id, nome, percorso log, bersaglio (`WindowTarget`:
   titolo finestra *oppure* nome processo), tipo.
 - `ToastSettings` e `ToastItem` (unione discriminata
@@ -106,9 +120,12 @@ Tipi principali:
   immediato, senza riavviare l'app.
 - Se il log non esiste, il thread **aspetta** che compaia (polling ogni 2 s)
   invece di morire.
-- Se il log ruota o viene troncato, il watcher riapre il file dall'inizio.
-- Se il log sparisce (emulatore chiuso) il watcher nasconde l'overlay e torna
-  in attesa.
+- Le righe si leggono come byte (UTF-8 lossy) e solo quando sono complete; un
+  errore di lettura riapre il file alla posizione raggiunta, mai dall'inizio.
+- Se il log ruota, si accorcia o cambia identità, il watcher riapre il file
+  dall'inizio; gli achievement già visti non vengono duplicati.
+- Se il log sparisce (emulatore chiuso) il watcher nasconde l'overlay, emette
+  `game-unloaded` e torna in attesa.
 - Mentre un gioco è attivo l'overlay viene riallineato ogni secondo, così
   segue spostamenti e cambi di risoluzione della finestra dell'emulatore.
 
@@ -124,10 +141,12 @@ Nella cartella dati dell'app gestita da Tauri
 | `credentials.json` | backend | API key cifrata DPAPI (`api_key_enc`) + `username` |
 | `emulators.json` | backend | lista degli `EmulatorConfig` |
 | `settings.json` | frontend | `toastSettings` (stile, posizione, dimensioni...) |
+| `history.json` | backend | ultimi 20 achievement sbloccati, così la Dashboard li mostra anche dopo un riavvio |
+| `logs\customra.log` | backend | log diagnostico; su Windows sta in `%LOCALAPPDATA%\com.danie.customRA\logs\` e viene ruotato in `.1` oltre 5 MB |
 
-Inoltre il backend tiene in memoria (`AppState`) l'ultimo stato dei watcher e
-gli ultimi 20 achievement sbloccati. Non vengono scritti su disco: si perdono
-alla chiusura dell'app.
+Inoltre il backend tiene in memoria (`AppState`) l'ultimo stato dei watcher.
+Gli ultimi 20 achievement, invece, vengono salvati in `history.json` e
+ricaricati all'avvio.
 
 ## Limiti noti
 
@@ -136,3 +155,6 @@ Cose che il codice fa oggi e che chi lo tocca deve sapere:
 - **Nessun updater**: l'app non si aggiorna da sola. Serve una chiave di firma
   e un endpoint di release configurati (`tauri-plugin-updater`), quindi è un
   passo separato dalla build.
+- **Fullscreen esclusivo**: l'overlay è una normale finestra always-on-top.
+  Con il fullscreen esclusivo (non borderless) Windows può non disegnarlo sopra
+  il gioco; in quel caso usare il fullscreen borderless o la modalità finestra.

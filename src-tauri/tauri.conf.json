@@ -24,11 +24,12 @@
         "alwaysOnTop": true,
         "shadow": false,
         "skipTaskbar": true,
+        "focusable": false,
         "visible": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; base-uri 'self'; form-action 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: https://retroachievements.org https://*.retroachievements.org; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {

@@ -4,7 +4,8 @@ use crate::state::Achievement;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use tokio::sync::Mutex;
 
 #[derive(Serialize, Deserialize, Clone)]
 struct UserProgressResponse {
@@ -53,9 +54,29 @@ fn http_client() -> &'static reqwest::Client {
     })
 }
 
+/// RetroAchievements chiede di non superare circa una richiesta al secondo.
+const MIN_REQUEST_INTERVAL: Duration = Duration::from_millis(1000);
+static LAST_REQUEST: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+
+/// Serializza le richieste: watcher e verifica credenziali possono chiamare le
+/// API quasi nello stesso momento, ma il server ne vuole una alla volta.
+async fn throttle() {
+    let last = LAST_REQUEST.get_or_init(|| Mutex::new(None));
+    let mut last = last.lock().await;
+    if let Some(previous) = *last {
+        let elapsed = previous.elapsed();
+        if elapsed < MIN_REQUEST_INTERVAL {
+            tokio::time::sleep(MIN_REQUEST_INTERVAL - elapsed).await;
+        }
+    }
+    *last = Some(Instant::now());
+}
+
 /// GET + deserializzazione, con gli errori delle API RetroAchievements gestiti
 /// esplicitamente (status HTTP e `{"Success": false, "Error": "..."}`).
 async fn get_json<T: DeserializeOwned>(url: &str) -> Result<T, String> {
+    throttle().await;
+
     let response = http_client()
         .get(url)
         .send()

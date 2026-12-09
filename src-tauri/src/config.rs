@@ -18,6 +18,74 @@ pub(crate) fn default_emulators() -> Vec<EmulatorConfig> {
     }]
 }
 
+const RETROARCH_PATHS: &[&str] = &[
+    r"C:\RetroArch-Win64\logs\retroarch.log",
+    r"%APPDATA%\RetroArch\logs\retroarch.log",
+    r"%LOCALAPPDATA%\RetroArch\logs\retroarch.log",
+    r"C:\Program Files\RetroArch\logs\retroarch.log",
+    r"C:\Program Files (x86)\Steam\steamapps\common\RetroArch\logs\retroarch.log",
+];
+
+const PCSX2_PATHS: &[&str] = &[
+    r"%USERPROFILE%\Documents\PCSX2\logs\emulog.txt",
+    r"%USERPROFILE%\Documents\PCSX2\logs\emuLog.txt",
+    r"%APPDATA%\PCSX2\logs\emulog.txt",
+    r"%LOCALAPPDATA%\PCSX2\logs\emulog.txt",
+];
+
+const DOLPHIN_PATHS: &[&str] = &[
+    r"%APPDATA%\Dolphin Emulator\Logs\dolphin.log",
+    r"%LOCALAPPDATA%\Dolphin Emulator\Logs\dolphin.log",
+    r"%USERPROFILE%\Documents\Dolphin Emulator\Logs\dolphin.log",
+];
+
+/// Cerca gli emulatori supportati nei percorsi più comuni. Restituisce solo
+/// quelli il cui file di log esiste davvero, così il form può aggiungerli con
+/// un click invece di farli copiare a mano.
+pub(crate) fn detect_emulators() -> Vec<EmulatorConfig> {
+    let candidates = [
+        (
+            "RetroArch",
+            "retroarch",
+            WindowTarget::WindowTitle("RetroArch".into()),
+            RETROARCH_PATHS,
+        ),
+        (
+            "PCSX2",
+            "pcsx2",
+            WindowTarget::ProcessName("pcsx2".into()),
+            PCSX2_PATHS,
+        ),
+        (
+            "Dolphin",
+            "dolphin",
+            WindowTarget::WindowTitle("Dolphin".into()),
+            DOLPHIN_PATHS,
+        ),
+    ];
+
+    candidates
+        .into_iter()
+        .filter_map(|(name, kind, target, paths)| {
+            let log_path = first_existing_log(paths)?;
+            Some(EmulatorConfig {
+                id: format!("detected-{}", kind),
+                name: name.into(),
+                log_path,
+                target,
+                kind: kind.into(),
+            })
+        })
+        .collect()
+}
+
+fn first_existing_log(paths: &[&str]) -> Option<String> {
+    paths
+        .iter()
+        .map(|path| expand_env_vars(path))
+        .find(|path| std::path::Path::new(path).is_file())
+}
+
 /// Espande le variabili d'ambiente in stile Windows (`%USERNAME%`, `%APPDATA%`...).
 /// Serve perche' i preset dei percorsi le usano, ma `File::open` non le espande:
 /// senza questo passaggio PCSX2 e Dolphin puntavano a un file inesistente.
@@ -76,8 +144,18 @@ pub(crate) fn save_emulators(
     // Salva i percorsi gia' espansi, cosi' quello che si vede nel form e'
     // quello che verra' aperto davvero.
     for emulator in &mut emulators {
-        emulator.log_path = expand_env_vars(&emulator.log_path);
+        emulator.name = emulator.name.trim().to_string();
+        emulator.log_path = expand_env_vars(&emulator.log_path).trim().to_string();
 
+        if emulator.name.is_empty() {
+            return Err("Ogni emulatore deve avere un nome.".into());
+        }
+        if emulator.log_path.is_empty() {
+            return Err(format!(
+                "Imposta il percorso del log per '{}'.",
+                emulator.name
+            ));
+        }
         // Un bersaglio vuoto farebbe agganciare la prima finestra visibile.
         if emulator.target.value().trim().is_empty() {
             return Err(format!(
@@ -114,7 +192,10 @@ mod tests {
     fn espande_piu_variabili_nella_stessa_stringa() {
         std::env::set_var("CUSTOMRA_TEST_A", "x");
         std::env::set_var("CUSTOMRA_TEST_B", "y");
-        assert_eq!(expand_env_vars("%CUSTOMRA_TEST_A%/%CUSTOMRA_TEST_B%"), "x/y");
+        assert_eq!(
+            expand_env_vars("%CUSTOMRA_TEST_A%/%CUSTOMRA_TEST_B%"),
+            "x/y"
+        );
     }
 
     #[test]
@@ -130,5 +211,21 @@ mod tests {
         assert_eq!(expand_env_vars("50% certo"), "50% certo");
         assert_eq!(expand_env_vars("%"), "%");
         assert_eq!(expand_env_vars("%%"), "%%");
+    }
+
+    #[test]
+    fn first_existing_log_trova_solo_file_esistenti() {
+        let path = std::env::temp_dir().join(format!("customra_detect_{}.log", std::process::id()));
+        std::fs::write(&path, b"x").unwrap();
+        let existing = path.to_string_lossy().to_string();
+        let missing = format!("{}.missing", existing);
+
+        assert_eq!(
+            first_existing_log(&[missing.as_str(), existing.as_str()]),
+            Some(existing.clone())
+        );
+        assert_eq!(first_existing_log(&[missing.as_str()]), None);
+
+        let _ = std::fs::remove_file(&path);
     }
 }

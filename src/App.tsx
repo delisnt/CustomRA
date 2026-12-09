@@ -1,8 +1,9 @@
 import Dashboard from "./components/Dashboard/Dashboard";
+import ErrorBoundary from "./components/ErrorBoundary/ErrorBoundary";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import Overlay from "./pages/Overlay";
 
-let router = createBrowserRouter([
+const router = createBrowserRouter([
   {
     path: "/",
     Component: Dashboard,
@@ -14,7 +15,11 @@ let router = createBrowserRouter([
 ]);
 
 function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <ErrorBoundary>
+      <RouterProvider router={router} />
+    </ErrorBoundary>
+  );
 }
 
 export default App;
