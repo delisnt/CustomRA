@@ -33,6 +33,7 @@ fallisce invece di cambiare porta.
 npm test          # una volta
 npm run test:watch
 npm run typecheck # solo TypeScript
+npm run lint      # ESLint
 ```
 
 Coprono `clampToastSettings`, `checkTrophy`, la coda dello store, il render dei
@@ -52,7 +53,9 @@ bersaglio in primo piano ed espansione delle variabili d'ambiente (vedi
 [backend.md](backend.md#test)).
 
 **CI**: `.github/workflows/ci.yml` esegue su ogni push/PR `npm ci`,
-`typecheck`, `npm test`, `npm run build` su Ubuntu e `cargo test` su Windows.
+`npm run lint`, `typecheck`, `npm test`, `npm run build` su Ubuntu e
+`cargo fmt --check`, `cargo clippy --all-targets -- -D clippy::correctness`,
+`cargo test` su Windows.
 
 ## Build
 

@@ -114,7 +114,10 @@ mod tests {
     fn espande_piu_variabili_nella_stessa_stringa() {
         std::env::set_var("CUSTOMRA_TEST_A", "x");
         std::env::set_var("CUSTOMRA_TEST_B", "y");
-        assert_eq!(expand_env_vars("%CUSTOMRA_TEST_A%/%CUSTOMRA_TEST_B%"), "x/y");
+        assert_eq!(
+            expand_env_vars("%CUSTOMRA_TEST_A%/%CUSTOMRA_TEST_B%"),
+            "x/y"
+        );
     }
 
     #[test]

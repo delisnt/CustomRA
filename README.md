@@ -71,8 +71,9 @@ npm test                        # frontend (Vitest + Testing Library)
 cd src-tauri && cargo test      # backend (parsing log, trigger, env vars)
 ```
 
-La CI in `.github/workflows/ci.yml` esegue typecheck, test frontend e build su
-Ubuntu, più `cargo test` su Windows.
+La CI in `.github/workflows/ci.yml` esegue lint, typecheck, test frontend e
+build su Ubuntu, più `cargo fmt --check`, `cargo clippy` e `cargo test` su
+Windows.
 
 ## Struttura
 
