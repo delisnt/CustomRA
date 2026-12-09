@@ -62,22 +62,18 @@ Dashboard
 Overlay
 └── ToastQueue               coda animata (Framer Motion / AnimatePresence)
     ├── AchievementToast
-    │   └── AchievementToastContainer + stile scelto
+    │   └── AchievementToastContainer + tema da toastThemes
     └── GameStatusToast
-        └── AchievementToastContainer + stile scelto
+        └── AchievementToastContainer + tema da toastThemes
 ```
 
 ### Toast
 
-`AchievementToast` e `GameStatusToast` leggono `settings.style` dallo store e
-scelgono il contenuto:
-
-| Stile | Achievement | Stato gioco |
-|---|---|---|
-| `classic` | `AchievementToastBadge` + `AchievementToastBody` | `GameStatusToastBody` |
-| `ps4` | `PS4ToastStyle` | `PS4GameStatusStyle` |
-| `ps5` | `PS5ToastStyle` | `PS5GameStatusStyle` |
-| `xbox360` | `Xbox360ToastStyle` | `Xbox360GameStatusStyle` |
+`AchievementToast` e `GameStatusToast` sono **un solo componente per tipo**:
+leggono `settings.style` e prendono classi e testi da
+`src/constants/toastThemes.ts` (`ACHIEVEMENT_THEMES` e `GAME_STATUS_THEMES`).
+Aggiungere uno stile significa aggiungere una voce alla tabella, non un nuovo
+componente.
 
 `AchievementToastContainer` è il wrapper comune: applica colore, font,
 larghezza/altezza dalle impostazioni e l'animazione di entrata/uscita

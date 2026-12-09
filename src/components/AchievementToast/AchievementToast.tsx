@@ -1,48 +1,70 @@
-import AchievementToastBody from "./AchievementToastBody";
 import AchievementToastContainer from "./AchievementToastContainer";
-import AchievementToastBadge from "./AchievementToastBadge";
-import PS4ToastStyle from "./styles/PS4ToastStyle";
-import PS5ToastStyle from "./styles/PS5ToastStyle";
-import Xbox360ToastStyle from "./styles/Xbox360ToastStyle";
-import { AchievementToastProps } from "../../types";
+import { ACHIEVEMENT_THEMES } from "../../constants/toastThemes";
+import { AchievementToastProps, ToastSettings } from "../../types";
 import { useStore } from "../../store/store";
+import { checkTrophy } from "../../utils/utils";
+import cheevoBadge from "../../assets/cheevo.png";
 
-function AchievementToast(props: AchievementToastProps) {
-  const style = useStore((state) => state.settings.style);
+type AchievementToastViewProps = AchievementToastProps & {
+  settings?: ToastSettings;
+  disableEntryAnimation?: boolean;
+};
 
-  if (style === "ps4") {
-    return (
-      <AchievementToastContainer>
-        <PS4ToastStyle {...props} />
-      </AchievementToastContainer>
+function AchievementToast({
+  settings: overrideSettings,
+  disableEntryAnimation,
+  title,
+  description,
+  points,
+  badge,
+}: AchievementToastViewProps) {
+  const storeSettings = useStore((state) => state.settings);
+  const settings = overrideSettings ?? storeSettings;
+  const theme = ACHIEVEMENT_THEMES[settings.style];
+  const trophy = checkTrophy(points);
+
+  const pointsNode =
+    theme.pointsMode === "gamerscore" ? (
+      <span className={theme.pointsClass}>{points}G</span>
+    ) : (
+      <>
+        <img
+          src={trophy}
+          width={theme.trophy.width}
+          height={theme.trophy.height}
+          alt="trophy"
+        />
+        {theme.pointsMode === "trophy+points" && <span>{points}</span>}
+      </>
     );
-  }
 
-  if (style === "ps5") {
-    return (
-      <AchievementToastContainer>
-        <PS5ToastStyle {...props} />
-      </AchievementToastContainer>
-    );
-  }
-
-  if (style === "xbox360") {
-    return (
-      <AchievementToastContainer>
-        <Xbox360ToastStyle {...props} />
-      </AchievementToastContainer>
-    );
-  }
-
-  // "classic": layout originale, colori custom dell'utente
   return (
-    <AchievementToastContainer>
-      <AchievementToastBadge badge={props.badge} />
-      <AchievementToastBody
-        title={props.title}
-        description={props.description}
-        points={props.points}
-      />
+    <AchievementToastContainer
+      settings={settings}
+      disableEntryAnimation={disableEntryAnimation}
+    >
+      <div className={theme.content}>
+        <div className={theme.badgeWrapper}>
+          <img
+            src={badge || cheevoBadge}
+            alt="badge"
+            className={theme.badge}
+          />
+        </div>
+        <div className={theme.body}>
+          {theme.label && <span className={theme.labelClass}>{theme.label}</span>}
+          <span className={theme.titleClass}>{title}</span>
+          <div className={theme.metaClass}>
+            {theme.pointsFirst && (
+              <span className={theme.pointsWrapperClass}>{pointsNode}</span>
+            )}
+            <span className={theme.descriptionClass}>{description}</span>
+            {!theme.pointsFirst && (
+              <span className={theme.pointsWrapperClass}>{pointsNode}</span>
+            )}
+          </div>
+        </div>
+      </div>
     </AchievementToastContainer>
   );
 }
