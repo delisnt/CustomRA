@@ -1,6 +1,9 @@
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
@@ -200,6 +203,9 @@ use std::sync::Mutex;
 pub struct AppState {
     pub api_key: Mutex<Option<String>>,
     pub username: Mutex<Option<String>>,
+    /// Incrementata a ogni riavvio dei watcher: i thread con una generazione
+    /// vecchia si accorgono di essere obsoleti e terminano.
+    pub watcher_generation: AtomicU64,
 }
 
 /// Configurazione di un singolo emulatore: percorso del log da leggere
@@ -420,6 +426,10 @@ fn save_emulators(app: AppHandle, mut emulators: Vec<EmulatorConfig>) -> Result<
     let store = app.store("emulators.json").map_err(|e| e.to_string())?;
     store.set("emulators", serde_json::json!(emulators));
     store.save().map_err(|e| e.to_string())?;
+
+    // Effetto immediato: i watcher vecchi terminano, ne partono di nuovi.
+    spawn_watchers(&app);
+
     Ok(())
 }
 
@@ -472,6 +482,16 @@ fn is_progress_trigger(kind: &str, line: &str) -> bool {
     }
 }
 
+/// Righe che indicano la chiusura del gioco: da qui in poi l'id del gioco
+/// precedente non deve piu' essere riusato.
+fn is_game_unload(line: &str) -> bool {
+    let line = line.to_lowercase();
+    line.contains("game unloaded")
+        || line.contains("game closed")
+        || line.contains("game stopped")
+        || line.contains("game ended")
+}
+
 /// Apre il log posizionandosi in fondo: all'avvio non vogliamo rileggere tutto
 /// lo storico del file.
 fn open_log_at_end(log_path: &str) -> Option<BufReader<File>> {
@@ -485,16 +505,46 @@ fn reopen_from_start(log_path: &str) -> Option<BufReader<File>> {
     File::open(log_path).ok().map(BufReader::new)
 }
 
+/// Vero quando i watcher sono stati riavviati: il thread della generazione
+/// indicata non deve piu' continuare a lavorare.
+fn is_stale(app: &AppHandle, generation: u64) -> bool {
+    app.state::<AppState>()
+        .watcher_generation
+        .load(Ordering::Relaxed)
+        != generation
+}
+
 /// Aspetta che il file di log compaia. Blocca il thread del watcher, che e'
 /// dedicato all'emulatore: meglio un thread in attesa che un thread morto.
-fn wait_for_log(log_path: &str) -> BufReader<File> {
+/// Restituisce `None` se nel frattempo i watcher sono stati riavviati.
+fn wait_for_log(app: &AppHandle, generation: u64, log_path: &str) -> Option<BufReader<File>> {
     eprintln!("Log '{}' non disponibile: attendo che compaia", log_path);
     loop {
+        if is_stale(app, generation) {
+            return None;
+        }
         if let Some(reader) = open_log_at_end(log_path) {
             eprintln!("Log '{}' trovato, avvio il monitoraggio", log_path);
-            return reader;
+            return Some(reader);
         }
         thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// Sostituisce il reader con uno nuovo, aspettando che il log torni.
+/// `false` significa che questo watcher e' obsoleto e deve terminare.
+fn refresh_reader(
+    app: &AppHandle,
+    generation: u64,
+    log_path: &str,
+    reader: &mut BufReader<File>,
+) -> bool {
+    match wait_for_log(app, generation, log_path) {
+        Some(fresh) => {
+            *reader = fresh;
+            true
+        }
+        None => false,
     }
 }
 
@@ -502,6 +552,7 @@ fn wait_for_log(log_path: &str) -> BufReader<File> {
 /// verso l'overlay. Ogni emulatore configurato ha il proprio thread.
 fn watch_log(
     app: AppHandle,
+    generation: u64,
     log_path: String,
     window_title: String,
     process_name: String,
@@ -518,11 +569,20 @@ fn watch_log(
     // Se il log non esiste ancora (emulatore mai avviato o percorso sbagliato)
     // aspettiamo che compaia: prima il thread moriva in silenzio e l'app restava
     // senza watcher fino al riavvio.
-    let mut reader = wait_for_log(&log_path);
+    let mut reader = match wait_for_log(&app, generation, &log_path) {
+        Some(reader) => reader,
+        // Watcher riavviato mentre aspettavamo il file: questo thread ha finito.
+        None => return,
+    };
 
     let mut pending_game_id: Option<u32> = None;
 
     loop {
+        // Config modificata e watcher riavviati: questo thread e' obsoleto.
+        if is_stale(&app, generation) {
+            return;
+        }
+
         let mut line = String::new();
         match reader.read_line(&mut line) {
             Ok(0) => {
@@ -538,7 +598,9 @@ fn watch_log(
                     }
                     // File sparito (emulatore chiuso): aspetta che ricompaia.
                     Err(_) => {
-                        reader = wait_for_log(&log_path);
+                        if !refresh_reader(&app, generation, &log_path, &mut reader) {
+                            return;
+                        }
                     }
                 }
                 thread::sleep(Duration::from_millis(500));
@@ -552,9 +614,15 @@ fn watch_log(
                     }
                 }
 
+                // Uscita dal gioco: l'id non deve sopravvivere alla sessione,
+                // altrimenti un trigger del gioco successivo mostrerebbe i dati vecchi.
+                if is_game_unload(&line) {
+                    pending_game_id = None;
+                }
+
                 // --- Stato gioco / totale achievement (formato diverso per emulatore) ---
                 if is_progress_trigger(&kind, &line) {
-                    if let Some(game_id) = pending_game_id {
+                    if let Some(game_id) = pending_game_id.take() {
                         let state = app.state::<AppState>();
                         let api_key = state.api_key.lock().unwrap().clone().unwrap_or_default();
                         let username = state.username.lock().unwrap().clone().unwrap_or_default();
@@ -585,7 +653,6 @@ fn watch_log(
                             total,
                         };
                         let _ = app.emit("game-loaded", status);
-                        pending_game_id = None;
                     }
                 }
 
@@ -613,14 +680,48 @@ fn watch_log(
             Err(e) => {
                 eprintln!("Errore di lettura su '{}': {}", log_path, e);
                 // Riprova a riaprire il file: un handle rotto non deve fermare il watcher.
-                reader = match reopen_from_start(&log_path) {
-                    Some(fresh) => fresh,
-                    None => wait_for_log(&log_path),
-                };
+                match reopen_from_start(&log_path) {
+                    Some(fresh) => reader = fresh,
+                    None => {
+                        if !refresh_reader(&app, generation, &log_path, &mut reader) {
+                            return;
+                        }
+                    }
+                }
                 thread::sleep(Duration::from_millis(500));
                 continue;
             }
         }
+    }
+}
+
+/// Avvia un thread di monitoraggio per ogni emulatore configurato.
+/// Bumpando la generazione i watcher precedenti terminano: cosi' salvare la
+/// configurazione ha effetto immediato, senza riavviare l'app.
+fn spawn_watchers(app: &AppHandle) {
+    let generation = app
+        .state::<AppState>()
+        .watcher_generation
+        .fetch_add(1, Ordering::SeqCst)
+        + 1;
+
+    let emulators = load_emulators(app).unwrap_or_else(|e| {
+        eprintln!("Configurazione emulatori non leggibile: {}", e);
+        default_emulators()
+    });
+
+    for emulator in emulators {
+        let handle = app.clone();
+        thread::spawn(move || {
+            watch_log(
+                handle,
+                generation,
+                emulator.log_path,
+                emulator.window_title,
+                emulator.process_name,
+                emulator.kind,
+            );
+        });
     }
 }
 
@@ -723,6 +824,59 @@ fn get_client_rect_by_process(process_name: &str) -> Option<RECT> {
     None
 }
 
+/// Client HTTP condiviso: il timeout evita che una rete lenta blocchi il thread
+/// del watcher dentro `block_on` (e quindi la lettura del log).
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .user_agent(concat!("customRA/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    })
+}
+
+/// GET + deserializzazione, con gli errori delle API RetroAchievements gestiti
+/// esplicitamente (status HTTP e `{"Success": false, "Error": "..."}`).
+async fn get_json<T: DeserializeOwned>(url: &str) -> Result<T, String> {
+    let response = http_client()
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("Richiesta a RetroAchievements fallita: {}", e))?;
+
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|e| format!("Risposta non leggibile: {}", e))?;
+
+    let json: serde_json::Value = serde_json::from_str(&body).map_err(|_| {
+        format!(
+            "RetroAchievements ha risposto HTTP {} con contenuto non JSON",
+            status.as_u16()
+        )
+    })?;
+
+    if json.get("Success").and_then(|value| value.as_bool()) == Some(false) {
+        let message = json
+            .get("Error")
+            .and_then(|value| value.as_str())
+            .unwrap_or("errore sconosciuto");
+        return Err(format!("RetroAchievements: {}", message));
+    }
+
+    if !status.is_success() {
+        return Err(format!(
+            "RetroAchievements ha risposto HTTP {}",
+            status.as_u16()
+        ));
+    }
+
+    serde_json::from_value(json).map_err(|e| format!("Risposta inattesa: {}", e))
+}
+
 async fn get_game_progress(
     game_id: u32,
     api_key: &str,
@@ -732,8 +886,7 @@ async fn get_game_progress(
         "https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?z={}&y={}&u={}&g={}",
         user, api_key, user, game_id
     );
-    let response = reqwest::get(url).await.map_err(|e| e.to_string())?;
-    let data: UserProgressResponse = response.json().await.map_err(|e| e.to_string())?;
+    let data: UserProgressResponse = get_json(&url).await?;
 
     let icon_url = format!("https://media.retroachievements.org{}", data.image_icon);
 
@@ -758,8 +911,7 @@ async fn get_achievement(id: u32, api_key: &str, user: &str) -> Result<Achieveme
         "https://retroachievements.org/API/API_GetAchievementUnlocks.php?z={}&y={}&a={}&c=1",
         user, api_key, id
     );
-    let response = reqwest::get(url).await.map_err(|e| e.to_string())?;
-    let full_data: RAUnlockResponse = response.json().await.map_err(|e| e.to_string())?;
+    let full_data: RAUnlockResponse = get_json(&url).await?;
 
     Ok(Achievement {
         id: full_data.achievement.id,
@@ -852,22 +1004,7 @@ pub fn run() {
             }
 
             // Config non leggibile non deve impedire l'avvio: si riparte dai default.
-            let emulators = load_emulators(app.handle()).unwrap_or_else(|e| {
-                eprintln!("Configurazione emulatori non leggibile: {}", e);
-                default_emulators()
-            });
-            for emulator in emulators {
-                let handle = app.handle().clone();
-                thread::spawn(move || {
-                    watch_log(
-                        handle,
-                        emulator.log_path,
-                        emulator.window_title,
-                        emulator.process_name,
-                        emulator.kind,
-                    );
-                });
-            }
+            spawn_watchers(app.handle());
 
             Ok(())
         })
@@ -922,6 +1059,15 @@ mod tests {
         assert!(is_progress_trigger("retroarch", "3 obiettivi sbloccati"));
         assert!(is_progress_trigger("dolphin", "achievements unlocked"));
         assert!(!is_progress_trigger("retroarch", "Game 1 loaded"));
+    }
+
+    #[test]
+    fn riconosce_la_chiusura_del_gioco() {
+        assert!(is_game_unload("[INFO] Game unloaded"));
+        assert!(is_game_unload("Game closed by user"));
+        assert!(is_game_unload("GAME STOPPED"));
+        assert!(!is_game_unload("[INFO] [RCHEEVOS] Game 4033 loaded"));
+        assert!(!is_game_unload("Awarding achievement 12345: First Blood"));
     }
 
     #[test]
