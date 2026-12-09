@@ -5,7 +5,7 @@ import { ToastSettings } from "../../types";
 type AchievementToastContainerProps = {
   children: React.ReactNode;
   settings?: ToastSettings;
-  disableEntryAnimation?: boolean; // true per anteprime statiche (es. Settings)
+  disableEntryAnimation?: boolean; // true per anteprime statiche (es. Impostazioni)
 };
 
 function getSlideDirection(position: ToastSettings["position"]) {

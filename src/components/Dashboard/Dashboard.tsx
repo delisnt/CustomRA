@@ -112,7 +112,7 @@ function Dashboard() {
   }, []);
 
   // Rilegge lo stato delle credenziali ogni volta che si torna alla dashboard,
-  // così dopo un salvataggio in Settings il banner si aggiorna.
+  // così dopo un salvataggio in Impostazioni il banner si aggiorna.
   useEffect(() => {
     if (activeSection !== "dashboard") return;
     invoke<CredentialsInfo>("get_credentials")

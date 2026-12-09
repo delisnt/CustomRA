@@ -31,7 +31,7 @@ npm run tauri build
 
 ## Come funziona
 
-1. Al primo avvio le credenziali si inseriscono da **Settings**. La API key
+1. Al primo avvio le credenziali si inseriscono da **Impostazioni**. La API key
    viene cifrata con **DPAPI** (`CryptProtectData`) e salvata in
    `credentials.json` nella cartella dati dell'app: è decifrabile solo dallo
    stesso utente Windows sulla stessa macchina. Il frontend riceve solo

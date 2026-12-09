@@ -97,7 +97,7 @@ Tipi principali:
 - Ogni emulatore configurato ha **un thread dedicato** (`watch_log`).
 - `AppState.watcher_generation` (un `AtomicU64`) viene incrementato a ogni
   salvataggio della configurazione. I thread con una generazione vecchia se ne
-  accorgono (`is_stale`) e terminano: così salvare in Settings ha effetto
+  accorgono (`is_stale`) e terminano: così salvare in Impostazioni ha effetto
   immediato, senza riavviare l'app.
 - Se il log non esiste, il thread **aspetta** che compaia (polling ogni 2 s)
   invece di morire.

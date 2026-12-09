@@ -40,22 +40,22 @@ non c'è una CI.
 
 ## Build
 
-`npm run tauri build` produce l'app in `src-tauri/target/release/` e i bundle
-in `src-tauri/target/release/bundle/` (in base alla piattaforma: su Windows MSI
-e/o NSIS, dato `"targets": "all"`).
+`npm run tauri build` produce l'app in `src-tauri/target/release/` e il
+installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 
 `tauri.conf.json` attuale:
 
 - `productName`: `customRA`
 - `version`: `0.1.0`
 - `identifier`: `com.danie.customRA`
-- titolo finestra principale: `customr` (da correggere prima della release)
+- titolo finestra principale: `customRA`
+- `bundle.targets`: `["nsis"]` (solo Windows; nessun bundle macOS/Linux)
 
 ## Prima esecuzione
 
 1. Avvia l'app.
-2. **Settings → Credenziali**: username + API key.
-3. **Settings → Emulatori**: aggiungi un preset (RetroArch, PCSX2, Dolphin) o
+2. **Impostazioni → Credenziali**: username + API key.
+3. **Impostazioni → Emulatori**: aggiungi un preset (RetroArch, PCSX2, Dolphin) o
    un emulatore custom; controlla il percorso del log e il titolo
    finestra/processo.
 4. Salva: i watcher ripartono subito.

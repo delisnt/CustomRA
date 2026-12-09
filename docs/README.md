@@ -24,7 +24,7 @@ cifratura delle credenziali usano API Win32.
 
 1. Avvii l'app: la finestra principale è la dashboard, più una finestra
    `overlay` trasparente, sempre in primo piano e click-through.
-2. In **Settings** inserisci username e API key di RetroAchievements (la
+2. In **Impostazioni** inserisci username e API key di RetroAchievements (la
    chiave viene cifrata con DPAPI) e configuri gli emulatori (percorso del log
    + finestra/processo da agganciare).
 3. Per ogni emulatore parte un thread che segue il file di log.

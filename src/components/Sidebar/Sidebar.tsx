@@ -5,7 +5,7 @@ type SidebarProps = {
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard" },
-  { id: "settings", label: "Settings" },
+  { id: "settings", label: "Impostazioni" },
 ];
 
 function Sidebar({ active, onSelect }: SidebarProps) {

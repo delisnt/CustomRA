@@ -1,5 +1,5 @@
 import ToastQueue from "../components/ToastQueue/ToastQueue";
-import { useAchievement } from "../hooks/useAchievements";
+import { useAchievement } from "../hooks/useAchievement";
 import { useGameStatus } from "../hooks/useGameStatus";
 import { useToastSettingsSync } from "../hooks/useToastSettingsSync";
 import { useToastAutoDismiss } from "../hooks/useToastAutoDismiss";

@@ -20,7 +20,7 @@ src/
 ├── hooks/                   listener eventi Tauri e timer
 ├── pages/
 │   ├── Overlay.tsx          pagina della finestra overlay
-│   └── SettingsPage.tsx     sezione Settings della dashboard
+│   └── SettingsPage.tsx     sezione Impostazioni della dashboard
 └── components/
     ├── Dashboard/
     ├── Sidebar/
@@ -170,7 +170,7 @@ La sezione dashboard mostra:
 - **Gioco corrente** — titolo, icona e progresso (`unlocked/total`) ricevuti da
   `game-loaded`, oppure "Nessun gioco rilevato";
 - **Banner credenziali** — se `get_credentials` risponde `has_api_key: false`
-  compare un avviso che porta a Settings;
+  compare un avviso che porta a Impostazioni;
 - **Stato emulatori** — ascolta `watcher-status` e mostra un pallino
   verde/giallo/rosso con nome e messaggio per ogni log;
 - **Achievement recenti** — legge `get_achievement_history` al montaggio e

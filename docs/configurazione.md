@@ -1,6 +1,6 @@
 # Configurazione
 
-L'app si configura quasi tutta dall'interfaccia (**Settings**). I file JSON
+L'app si configura quasi tutta dall'interfaccia (**Impostazioni**). I file JSON
 servono per capire cosa viene salvato e per il debug.
 
 I file vivono nella cartella dati dell'app gestita da Tauri, su Windows
@@ -29,7 +29,7 @@ salvato come array di byte.
 - `username` — username RetroAchievements.
 
 Il formato esatto del blob è illustrativo: non va modificato a mano. Per
-cambiare credenziali si usa il form in Settings. Un campo API key vuoto
+cambiare credenziali si usa il form in Impostazioni. Un campo API key vuoto
 mantiene la chiave già salvata.
 
 ## emulators.json
