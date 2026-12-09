@@ -1,6 +1,7 @@
 //! Comandi Tauri invocabili dal frontend.
 
 use crate::config;
+use crate::overlay::show_overlay;
 use crate::secret;
 use crate::state::{
     Achievement, AppState, EmulatorConfig, GameStatus, API_KEY_ENC, CREDENTIALS_STORE,
@@ -77,10 +78,12 @@ pub fn get_emulators(app: AppHandle) -> Result<Vec<EmulatorConfig>, String> {
 
 #[tauri::command]
 pub fn simulate_achievement(app: AppHandle, cheevo: Achievement) {
+    show_overlay(&app);
     let _ = app.emit("achievement-sent", cheevo);
 }
 
 #[tauri::command]
 pub fn simulate_game_status(app: AppHandle, status: GameStatus) {
+    show_overlay(&app);
     let _ = app.emit("game-loaded", status);
 }

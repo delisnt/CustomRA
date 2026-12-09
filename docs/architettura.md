@@ -97,7 +97,10 @@ Tipi principali:
 - Se il log non esiste, il thread **aspetta** che compaia (polling ogni 2 s)
   invece di morire.
 - Se il log ruota o viene troncato, il watcher riapre il file dall'inizio.
-- A ogni evento rilevante il backend sincronizza la posizione dell'overlay.
+- Se il log sparisce (emulatore chiuso) il watcher nasconde l'overlay e torna
+  in attesa.
+- Mentre un gioco è attivo l'overlay viene riallineato ogni secondo, così
+  segue spostamenti e cambi di risoluzione della finestra dell'emulatore.
 
 Dettagli di parsing, API e cifratura in [backend.md](backend.md).
 
@@ -121,8 +124,6 @@ Cose che il codice fa oggi e che chi lo tocca deve sapere:
   usano dati finti (`src/mocks.ts`).
 - **Lo storico dei toast non è mostrato**: lo store accumula `history`, ma
   nessun componente lo legge.
-- **La posizione dell'overlay è sincronizzata solo al trigger**: se la finestra
-  dell'emulatore si sposta dopo, il toast è disegnato nella vecchia posizione.
 - **Nessun `single-instance`**: due istanze dell'app significano due watcher e
   due overlay (toast duplicati).
 - **Nessun test frontend e nessuna CI**: i test coprono solo il Rust

@@ -44,3 +44,11 @@ pub(crate) fn hide_overlay(app: &AppHandle) {
         let _ = window.hide();
     }
 }
+
+/// Mostra l'overlay senza cercare l'emulatore: serve ai comandi di simulazione
+/// della Dashboard, che non hanno una finestra di gioco a cui agganciarsi.
+pub(crate) fn show_overlay(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(OVERLAY_WINDOW) {
+        let _ = window.show();
+    }
+}

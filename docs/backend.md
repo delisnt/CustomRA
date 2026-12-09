@@ -62,9 +62,11 @@ Il ciclo di vita di un thread:
    500 ms quando non c'è niente di nuovo.
 3. **Log ruotato/troncato**: a EOF confronta la lunghezza del file con la
    posizione corrente; se il file è più corto, riapre dall'inizio.
-4. **File sparito**: torna in attesa che ricompaia.
+4. **File sparito**: nasconde l'overlay e torna in attesa che ricompaia.
 5. **Riavvio configurazione**: a ogni riga controlla `is_stale()`; se la
    generazione è cambiata, esce.
+6. **Riallineamento overlay**: mentre un gioco è attivo (`active_game` è
+   impostato) riallinea l'overlay alla finestra dell'emulatore ogni secondo.
 
 Per emulatore tiene uno stato locale `pending_game_id`: viene impostato da
 `Game <id> loaded`, azzerato sulle righe di chiusura gioco e consumato al

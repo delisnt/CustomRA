@@ -9,9 +9,13 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::runtime::Runtime;
+
+/// Intervallo di riallineamento dell'overlay mentre un gioco e' attivo:
+/// copre spostamenti e cambi di risoluzione della finestra dell'emulatore.
+const OVERLAY_RESYNC_INTERVAL: Duration = Duration::from_secs(1);
 
 fn parse_game_loaded(line: &str) -> Option<u32> {
     // "[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled"
@@ -126,11 +130,21 @@ fn watch_log(
     };
 
     let mut pending_game_id: Option<u32> = None;
+    // Gioco attivo: serve a riallineare l'overlay anche senza un nuovo evento.
+    let mut active_game: Option<u32> = None;
+    let mut last_sync = Instant::now();
 
     loop {
         // Config modificata e watcher riavviati: questo thread e' obsoleto.
         if is_stale(&app, generation) {
             return;
+        }
+
+        // Se l'emulatore si sposta o cambia risoluzione l'overlay resta indietro:
+        // riallinealo mentre un gioco e' in corso.
+        if active_game.is_some() && last_sync.elapsed() >= OVERLAY_RESYNC_INTERVAL {
+            sync_overlay_position(&app, &window_title, &process_name);
+            last_sync = Instant::now();
         }
 
         let mut line = String::new();
@@ -146,8 +160,12 @@ fn watch_log(
                             }
                         }
                     }
-                    // File sparito (emulatore chiuso): aspetta che ricompaia.
+                    // File sparito (emulatore chiuso): non lasciare l'overlay
+                    // a schermo mentre si aspetta che il log ricompaia.
                     Err(_) => {
+                        active_game = None;
+                        pending_game_id = None;
+                        hide_overlay(&app);
                         if !refresh_reader(&app, generation, &log_path, &mut reader) {
                             return;
                         }
@@ -169,6 +187,7 @@ fn watch_log(
                 // Va nascosto anche l'overlay: resta always-on-top e click-through.
                 if is_game_unload(&line) {
                     pending_game_id = None;
+                    active_game = None;
                     hide_overlay(&app);
                 }
 
@@ -202,6 +221,7 @@ fn watch_log(
                             total,
                         };
                         let _ = app.emit("game-loaded", status);
+                        active_game = Some(game_id);
                     }
                 }
 
@@ -230,6 +250,10 @@ fn watch_log(
                 match reopen_from_start(&log_path) {
                     Some(fresh) => reader = fresh,
                     None => {
+                        // Il file non si riapre: emulatore chiuso, nascondi l'overlay.
+                        active_game = None;
+                        pending_game_id = None;
+                        hide_overlay(&app);
                         if !refresh_reader(&app, generation, &log_path, &mut reader) {
                             return;
                         }
