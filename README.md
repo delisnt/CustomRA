@@ -67,12 +67,12 @@ vengono espanse sia al caricamento sia al salvataggio.
 ## Test
 
 ```bash
-cd src-tauri
-cargo test
+npm test                        # frontend (Vitest + Testing Library)
+cd src-tauri && cargo test      # backend (parsing log, trigger, env vars)
 ```
 
-Coprono il parsing delle righe di log, il riconoscimento dei trigger e
-l'espansione delle variabili d'ambiente.
+La CI in `.github/workflows/ci.yml` esegue typecheck, test frontend e build su
+Ubuntu, più `cargo test` su Windows.
 
 ## Struttura
 

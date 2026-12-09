@@ -27,6 +27,19 @@ fallisce invece di cambiare porta.
 
 ## Test
 
+**Frontend** (Vitest + Testing Library, ambiente jsdom):
+
+```bash
+npm test          # una volta
+npm run test:watch
+npm run typecheck # solo TypeScript
+```
+
+Coprono `clampToastSettings`, `checkTrophy`, la coda dello store e il render
+dei toast e della Dashboard.
+
+**Backend**:
+
 ```bash
 cd src-tauri
 cargo test
@@ -35,8 +48,8 @@ cargo test
 Coprono parsing dei log, riconoscimento trigger, chiusura gioco ed espansione
 delle variabili d'ambiente (vedi [backend.md](backend.md#test)).
 
-Non esistono ancora test frontend né un runner installato (niente Vitest), e
-non c'è una CI.
+**CI**: `.github/workflows/ci.yml` esegue su ogni push/PR `npm ci`,
+`typecheck`, `npm test`, `npm run build` su Ubuntu e `cargo test` su Windows.
 
 ## Build
 

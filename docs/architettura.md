@@ -128,5 +128,5 @@ alla chiusura dell'app.
 
 Cose che il codice fa oggi e che chi lo tocca deve sapere:
 
-- **Nessun test frontend e nessuna CI**: i test coprono solo il Rust
-  (`cargo test`).
+- **Nessun autostart, tray o updater**: l'app va avviata a mano e non si
+  aggiorna da sola.
