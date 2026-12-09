@@ -690,3 +690,84 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_game_loaded_estrae_l_id() {
+        assert_eq!(
+            parse_game_loaded("[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled"),
+            Some(4033)
+        );
+    }
+
+    #[test]
+    fn parse_game_loaded_ignora_righe_senza_gioco() {
+        assert_eq!(parse_game_loaded("Loading shaders..."), None);
+        assert_eq!(parse_game_loaded("Game loaded"), None);
+    }
+
+    #[test]
+    fn find_id_estrae_l_achievement() {
+        assert_eq!(
+            find_id("Awarding achievement 12345: First Blood"),
+            Some(12345)
+        );
+    }
+
+    #[test]
+    fn find_id_ignora_righe_senza_id() {
+        assert_eq!(find_id("Awarding achievement: rotto"), None);
+        assert_eq!(find_id("niente da vedere"), None);
+    }
+
+    #[test]
+    fn trigger_progresso_pcsx2() {
+        assert!(is_progress_trigger(
+            "pcsx2",
+            "[ACH] achievements active for game 42"
+        ));
+        assert!(!is_progress_trigger("pcsx2", "achievements unlocked"));
+    }
+
+    #[test]
+    fn trigger_progresso_retroarch() {
+        assert!(is_progress_trigger("retroarch", "achievements unlocked"));
+        assert!(is_progress_trigger("retroarch", "3 obiettivi sbloccati"));
+        assert!(is_progress_trigger("dolphin", "achievements unlocked"));
+        assert!(!is_progress_trigger("retroarch", "Game 1 loaded"));
+    }
+
+    #[test]
+    fn espande_le_variabili_d_ambiente() {
+        std::env::set_var("CUSTOMRA_TEST_USER", "mario");
+        assert_eq!(
+            expand_env_vars(r"C:\Users\%CUSTOMRA_TEST_USER%\Documents\emuLog.txt"),
+            r"C:\Users\mario\Documents\emuLog.txt"
+        );
+    }
+
+    #[test]
+    fn espande_piu_variabili_nella_stessa_stringa() {
+        std::env::set_var("CUSTOMRA_TEST_A", "x");
+        std::env::set_var("CUSTOMRA_TEST_B", "y");
+        assert_eq!(expand_env_vars("%CUSTOMRA_TEST_A%/%CUSTOMRA_TEST_B%"), "x/y");
+    }
+
+    #[test]
+    fn lascia_intatte_le_variabili_sconosciute() {
+        assert_eq!(
+            expand_env_vars(r"%CUSTOMRA_VARIABILE_INESISTENTE%\log.txt"),
+            r"%CUSTOMRA_VARIABILE_INESISTENTE%\log.txt"
+        );
+    }
+
+    #[test]
+    fn gestisce_percentuali_isolate() {
+        assert_eq!(expand_env_vars("50% certo"), "50% certo");
+        assert_eq!(expand_env_vars("%"), "%");
+        assert_eq!(expand_env_vars("%%"), "%%");
+    }
+}
+
