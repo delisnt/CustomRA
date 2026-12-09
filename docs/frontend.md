@@ -1,0 +1,174 @@
+# Frontend (React)
+
+Il frontend sta in `src/`. React 19 + TypeScript, bundlato da Vite.
+
+## Struttura
+
+```
+src/
+├── main.tsx                 entry point
+├── App.tsx                  router (/, /overlay)
+├── index.css                Tailwind
+├── types.ts                 tipi condivisi
+├── mocks.ts                 dati finti per la Dashboard
+├── assets/                  badge e trofei (bronze/silver/gold/platinum/cheevo)
+├── constants/toastPresets.ts preset e limiti dei toast
+├── utils/
+│   ├── toastSettings.ts     clamp + salvataggio impostazioni
+│   └── utils.ts             scelta del trofeo in base ai punti
+├── store/store.ts           store Zustand
+├── hooks/                   listener eventi Tauri e timer
+├── pages/
+│   ├── Overlay.tsx          pagina della finestra overlay
+│   └── SettingsPage.tsx     sezione Settings della dashboard
+└── components/
+    ├── Dashboard/
+    ├── Sidebar/
+    ├── CredentialsForm/
+    ├── EmulatorSettingsForm/
+    ├── ToastSettingsForm/
+    ├── ToastPreview/
+    ├── ToastQueue/
+    ├── AchievementToast/
+    └── GameStatusToast/
+```
+
+## Routing
+
+`App.tsx` crea il router con `createBrowserRouter`:
+
+| Percorso | Pagina |
+|---|---|
+| `/` | `Dashboard` |
+| `/overlay` | `Overlay` |
+
+La finestra `main` di Tauri apre `/`, la finestra `overlay` apre `/overlay`
+(vedi `tauri.conf.json`).
+
+## Componenti
+
+```
+Dashboard
+├── Sidebar                  sezioni "dashboard" e "settings"
+├── sezione dashboard        gioco corrente + pulsanti di simulazione
+└── SettingsPage
+    ├── CredentialsForm      username + API key
+    ├── ToastSettingsForm    aspetto dei toast
+    │   └── ToastPreview     anteprima statica dei toast
+    └── EmulatorSettingsForm percorso log, finestra, processo, tipo
+
+Overlay
+└── ToastQueue               coda animata (Framer Motion / AnimatePresence)
+    ├── AchievementToast
+    │   └── AchievementToastContainer + stile scelto
+    └── GameStatusToast
+        └── AchievementToastContainer + stile scelto
+```
+
+### Toast
+
+`AchievementToast` e `GameStatusToast` leggono `settings.style` dallo store e
+scelgono il contenuto:
+
+| Stile | Achievement | Stato gioco |
+|---|---|---|
+| `classic` | `AchievementToastBadge` + `AchievementToastBody` | `GameStatusToastBody` |
+| `ps4` | `PS4ToastStyle` | `PS4GameStatusStyle` |
+| `ps5` | `PS5ToastStyle` | `PS5GameStatusStyle` |
+| `xbox360` | `Xbox360ToastStyle` | `Xbox360GameStatusStyle` |
+
+`AchievementToastContainer` è il wrapper comune: applica colore, font,
+larghezza/altezza dalle impostazioni e l'animazione di entrata/uscita
+(Framer Motion). La direzione dell'animazione dipende dalla posizione scelta:
+entra dal lato in cui apparirà il toast. `disableEntryAnimation` è usato dalle
+anteprime statiche.
+
+`ToastQueue` posiziona la pila con `position: fixed` in base a
+`settings.position` (8 posizioni) e a `offsetX`/`offsetY`.
+
+## Store (Zustand)
+
+`src/store/store.ts`:
+
+```ts
+{
+  queue: ToastItem[];      // toast da mostrare, in ordine
+  history: ToastItem[];    // toast già mostrati
+  settings: ToastSettings; // aspetto corrente
+  add(item);               // accoda
+  pop();                   // sposta il primo in history
+  setSettings(settings);
+}
+```
+
+## Hook
+
+| Hook | Dove | Cosa fa |
+|---|---|---|
+| `useAchievement` | Overlay | ascolta `achievement-sent` e accoda il toast |
+| `useGameStatus` | Overlay | ascolta `game-loaded` e accoda il toast |
+| `useToastSettingsSync` | Overlay | carica `toastSettings` da `settings.json` all'avvio e ascolta `toast-settings-updated` |
+| `useToastAutoDismiss` | Overlay | un solo timer legato al toast in testa: dopo `durationMs` fa `pop()` |
+
+`useToastAutoDismiss` è legato all'id del toast in testa (non a un timer per
+evento): con più toast ravvicinati ognuno resta a schermo esattamente per la
+durata configurata.
+
+## Impostazioni dei toast
+
+`ToastSettingsForm` carica e salva `settings.json` tramite
+`@tauri-apps/plugin-store`. `saveToastSettings()` (in
+`src/utils/toastSettings.ts`):
+
+1. salva su store;
+2. emette `toast-settings-updated`, così l'overlay aperto si aggiorna subito
+   senza riavvio.
+
+Prima del salvataggio i valori sono limitati con `clampToastSettings()`.
+
+Campi (`ToastSettings`):
+
+| Campo | Default | Limiti |
+|---|---|---|
+| `style` | `classic` | `classic` · `ps4` · `ps5` · `xbox360` |
+| `position` | `top-left` | 8 posizioni (angoli, lati, centro alto/basso) |
+| `offsetX` / `offsetY` | 8 px | 0–200 |
+| `durationMs` | 3000 | 1000–10000 |
+| `fontSize` | 14 | 10–32 |
+| `width` | 384 | 200–600 |
+| `height` | 64 | 40–160 |
+| `backgroundColor` | `#000000` | solo stile `classic` |
+| `textColor` | `#ffffff` | solo stile `classic` |
+
+Preset disponibili (`src/constants/toastPresets.ts`): **Classico**, **Neon**,
+**Minimal**, **Retro CRT**. Un preset sovrascrive *tutte* le impostazioni,
+posizione inclusa.
+
+I colori e le dimensioni si applicano solo allo stile `classic`; PS4, PS5 e
+Xbox 360 hanno il loro layout fisso e usano comunque larghezza/altezza animate
+dal container.
+
+## Icone e trofei
+
+`checkTrophy(points)` in `src/utils/utils.ts`:
+
+| Punti | Trofeo |
+|---|---|
+| ≤ 10 | bronzo |
+| 11–20 | argento |
+| > 20 | oro |
+
+Lo stile Xbox 360 non usa il trofeo: mostra i punti come `NG`.
+
+## Dashboard
+
+La sezione dashboard mostra il gioco corrente (titolo e icona ricevuti da
+`game-loaded`) e tre controlli:
+
+- **Enable Tracking** — checkbox solo locale, non collegata al backend;
+- **Simulate Cheevo Pop** — invoca `simulate_achievement` con il primo mock di
+  `src/mocks.ts`;
+- **Simulate Game Status** — invoca `simulate_game_status` con un `GameStatus`
+  finto.
+
+È uno strumento di sviluppo, non ancora la dashboard definitiva.

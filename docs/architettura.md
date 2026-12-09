@@ -1,0 +1,129 @@
+# Architettura
+
+## Obiettivo
+
+Mostrare notifiche di RetroAchievements (achievement sbloccati e progresso
+del gioco) sopra la finestra dell'emulatore, senza rubarle il focus e senza
+dover modificare l'emulatore: tutto passa dalla lettura del suo file di log.
+
+## Stack
+
+| Livello | Tecnologia |
+|---|---|
+| Shell desktop | Tauri 2 |
+| Backend | Rust (edition 2021) |
+| Frontend | React 19 + TypeScript 5.8 |
+| Build frontend | Vite 7 |
+| Stili | Tailwind CSS 3 |
+| Animazioni toast | Framer Motion |
+| Stato frontend | Zustand |
+| Routing | react-router-dom 7 |
+| Persistenza | `tauri-plugin-store` (file JSON) |
+| HTTP | `reqwest` (timeout 10 s) |
+| API Win32 | crate `winapi` + `crypt32` (DPAPI) |
+
+## Le due finestre
+
+Definite in `src-tauri/tauri.conf.json`:
+
+| Finestra | URL | Caratteristiche |
+|---|---|---|
+| `main` | `/` | Finestra normale (800×600), dashboard + impostazioni |
+| `overlay` | `/overlay` | Trasparente, senza decorazioni, senza ombra, sempre in primo piano, fuori dalla taskbar, click-through |
+
+All'avvio, in `setup()` (`src-tauri/src/lib.rs`), all'overlay vengono applicati
+`set_ignore_cursor_events(true)` e `set_skip_taskbar(true)`.
+
+L'overlay viene **posizionato e mostrato** dal backend quando serve: il watcher
+trova la finestra dell'emulatore (per titolo o per nome processo), ne legge la
+client area e fa `set_position` + `set_size` + `show` sulla finestra overlay.
+Nessun `set_focus()`: l'emulatore non deve perdere il focus.
+
+## Flusso di un evento
+
+```mermaid
+sequenceDiagram
+    participant E as Emulatore
+    participant W as Watcher (Rust)
+    participant RA as RetroAchievements
+    participant O as Overlay (React)
+
+    E->>W: scrive nel log ("Game 4033 loaded")
+    E->>W: trigger progresso / "Awarding achievement 12345"
+    W->>RA: API GetGameInfoAndUserProgress / GetAchievementUnlocks
+    RA-->>W: JSON (titolo, icona, badge, punti...)
+    W-->>O: evento Tauri "game-loaded" / "achievement-sent"
+    O->>O: coda toast (Zustand) + timer di auto-dismiss
+    O-->>E: toast disegnato sopra la finestra del gioco
+```
+
+Eventi Tauri usati:
+
+| Evento | Emesso da | Ascoltato da |
+|---|---|---|
+| `game-loaded` | watcher / `simulate_game_status` | Dashboard e Overlay |
+| `achievement-sent` | watcher / `simulate_achievement` | Overlay |
+| `toast-settings-updated` | `saveToastSettings()` (frontend) | Overlay |
+
+## Modello dati condiviso
+
+I tipi vivono in due posti che devono restare allineati:
+
+- `src/types.ts` (TypeScript) per il frontend;
+- struct `#[derive(Serialize, Deserialize)]` in `src-tauri/src/state.rs` per il
+  backend (i tipi delle API RA stanno in `retroachievements.rs`).
+
+Le struct Rust usano `#[serde(rename = "...")]` per parlare la stessa lingua
+del frontend (`logPath`, `windowTitle`, `game_title`, ecc.) e, nel caso delle
+API RA, le chiavi maiuscole originali (`Title`, `BadgeName`,
+`NumAchievements`...).
+
+Tipi principali:
+
+- `Achievement` — id, titolo, descrizione, tipo, punti, badge (URL).
+- `GameStatus` — id gioco, titolo, icona, sbloccati, totali.
+- `EmulatorConfig` — id, nome, percorso log, titolo finestra, nome processo,
+  tipo (`retroarch` | `pcsx2` | `dolphin` | `custom`).
+- `ToastSettings` e `ToastItem` (unione discriminata
+  `achievement` | `game-status`).
+
+## Thread e ciclo di vita dei watcher
+
+- Ogni emulatore configurato ha **un thread dedicato** (`watch_log`).
+- `AppState.watcher_generation` (un `AtomicU64`) viene incrementato a ogni
+  salvataggio della configurazione. I thread con una generazione vecchia se ne
+  accorgono (`is_stale`) e terminano: così salvare in Settings ha effetto
+  immediato, senza riavviare l'app.
+- Se il log non esiste, il thread **aspetta** che compaia (polling ogni 2 s)
+  invece di morire.
+- Se il log ruota o viene troncato, il watcher riapre il file dall'inizio.
+- A ogni evento rilevante il backend sincronizza la posizione dell'overlay.
+
+Dettagli di parsing, API e cifratura in [backend.md](backend.md).
+
+## Dove vivono i dati
+
+Nella cartella dati dell'app gestita da Tauri
+(su Windows tipicamente `%APPDATA%\com.danie.customRA\`):
+
+| File | Scritto da | Contenuto |
+|---|---|---|
+| `credentials.json` | backend | API key cifrata DPAPI (`api_key_enc`) + `username` |
+| `emulators.json` | backend | lista degli `EmulatorConfig` |
+| `settings.json` | frontend | `toastSettings` (stile, posizione, dimensioni...) |
+
+## Limiti noti
+
+Cose che il codice fa oggi e che chi lo tocca deve sapere:
+
+- **La Dashboard è una demo**: mostra il gioco corrente, ma la checkbox
+  "Enable Tracking" non è collegata a nulla e i pulsanti di simulazione
+  usano dati finti (`src/mocks.ts`).
+- **Lo storico dei toast non è mostrato**: lo store accumula `history`, ma
+  nessun componente lo legge.
+- **La posizione dell'overlay è sincronizzata solo al trigger**: se la finestra
+  dell'emulatore si sposta dopo, il toast è disegnato nella vecchia posizione.
+- **Nessun `single-instance`**: due istanze dell'app significano due watcher e
+  due overlay (toast duplicati).
+- **Nessun test frontend e nessuna CI**: i test coprono solo il Rust
+  (`cargo test`).

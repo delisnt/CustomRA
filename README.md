@@ -81,5 +81,19 @@ src/                    frontend React
   components/           toast, form delle impostazioni, dashboard
   hooks/                listener eventi, sincronizzazione impostazioni, timer coda
   store/                stato della coda dei toast (zustand)
-src-tauri/src/lib.rs    comandi Tauri, watcher dei log, DPAPI, API RetroAchievements
+src-tauri/src/          backend Rust
+  lib.rs                run() + setup() + registrazione comandi
+  commands.rs           comandi Tauri (invoke dal frontend)
+  state.rs              AppState, tipi condivisi, costanti
+  config.rs             credenziali/emulatori su store, variabili d'ambiente
+  secret.rs             cifratura DPAPI
+  win32.rs              aggancio finestre (EnumWindows, client rect)
+  overlay.rs            posizione/visibilità della finestra overlay
+  watcher.rs            thread che seguono i log e parsing delle righe
+  retroachievements.rs  client HTTP + endpoint RetroAchievements
 ```
+
+## Documentazione
+
+Documentazione completa in [`docs/`](docs/README.md): architettura, backend
+Rust, frontend React, configurazione e guida allo sviluppo.

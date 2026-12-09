@@ -1,0 +1,87 @@
+# Sviluppo
+
+## Prerequisiti
+
+- Windows 10/11 (il progetto è solo Windows: Win32 e DPAPI)
+- [Node.js](https://nodejs.org/) 20+
+- [Rust](https://rustup.rs/) con toolchain MSVC
+  (`rustup default stable-x86_64-pc-windows-msvc`)
+- Visual Studio Build Tools con il workload "Desktop development with C++"
+- Un account [RetroAchievements](https://retroachievements.org/) con API key
+  (*Settings → Keys*)
+
+## Comandi
+
+```bash
+npm install          # dipendenze frontend
+npm run tauri dev    # app in sviluppo (Vite + Tauri)
+npm run tauri build  # build di produzione
+npm run build        # solo frontend (tsc + vite build)
+npm run dev          # solo Vite (senza Tauri: niente invoke/listen reali)
+```
+
+`npm run tauri` equivale alla CLI `@tauri-apps/cli`.
+
+Vite gira sulla porta **1420** in `strictPort`: se è occupata, `tauri dev`
+fallisce invece di cambiare porta.
+
+## Test
+
+```bash
+cd src-tauri
+cargo test
+```
+
+Coprono parsing dei log, riconoscimento trigger, chiusura gioco ed espansione
+delle variabili d'ambiente (vedi [backend.md](backend.md#test)).
+
+Non esistono ancora test frontend né un runner installato (niente Vitest), e
+non c'è una CI.
+
+## Build
+
+`npm run tauri build` produce l'app in `src-tauri/target/release/` e i bundle
+in `src-tauri/target/release/bundle/` (in base alla piattaforma: su Windows MSI
+e/o NSIS, dato `"targets": "all"`).
+
+`tauri.conf.json` attuale:
+
+- `productName`: `customRA`
+- `version`: `0.1.0`
+- `identifier`: `com.danie.customRA`
+- titolo finestra principale: `customr` (da correggere prima della release)
+
+## Prima esecuzione
+
+1. Avvia l'app.
+2. **Settings → Credenziali**: username + API key.
+3. **Settings → Emulatori**: aggiungi un preset (RetroArch, PCSX2, Dolphin) o
+   un emulatore custom; controlla il percorso del log e il titolo
+   finestra/processo.
+4. Salva: i watcher ripartono subito.
+5. Avvia l'emulatore e un gioco: quando il log segnala un trigger, appare il
+   toast.
+
+## Troubleshooting
+
+| Sintomo | Probabile causa / rimedio |
+|---|---|
+| `tauri dev` non parte | porta 1420 occupata (Vite è in `strictPort`) |
+| Nessun toast | percorso log sbagliato o emulatore senza achievement attivi; il watcher aspetta in silenzio un file che non esiste |
+| Toast del gioco ma non dello sblocco | credenziali RA mancanti o errate; gli errori finiscono su stderr (terminal `tauri dev`) |
+| "API key salvata non decifrabile" | `credentials.json` copiato da un altro utente/macchina: re-inserisci la chiave |
+| Toast fuori posizione | la posizione dell'overlay è sincronizzata solo al trigger; riavvia il gioco o l'app |
+| `cargo test` non compila | stai compilando fuori da Windows: il codice usa `winapi` e `crypt32` |
+| Due overlay | l'app è aperta due volte (non c'è ancora single-instance) |
+
+I log del backend sono su stderr (`eprintln!`): in sviluppo si vedono nel
+terminale di `tauri dev`.
+
+## Convenzioni del codice
+
+- Testi dell'interfaccia, commenti e messaggi in italiano; identificatori in
+  inglese.
+- I tipi condivisi tra Rust e TypeScript vanno tenuti allineati a mano
+  (`src/types.ts` ↔ struct in `src-tauri/src/state.rs`).
+- I `serde(rename)` sono necessari: il frontend usa camelCase (`logPath`), le
+  API RetroAchievements chiavi maiuscole (`BadgeName`).

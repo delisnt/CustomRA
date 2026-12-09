@@ -1,0 +1,175 @@
+# Backend (Rust)
+
+Il backend sta in `src-tauri/src/` (la `main.rs` chiama solo
+`customr_lib::run()`). Il crate si chiama `customr`, la libreria
+`customr_lib`.
+
+## Panoramica
+
+```
+src/
+├── lib.rs                  run() + setup() + invoke_handler
+├── commands.rs             comandi Tauri invocabili dal frontend
+├── state.rs                AppState, tipi condivisi, costanti dello store
+├── config.rs               credenziali/emulatori su plugin-store, env vars
+├── secret.rs               cifratura DPAPI dei segreti
+├── win32.rs                aggancio finestre (EnumWindows, client rect)
+├── overlay.rs              posizione e visibilità della finestra overlay
+├── watcher.rs              thread dei log, parsing righe, emissione eventi
+└── retroachievements.rs    client HTTP + API RetroAchievements
+```
+
+Ogni modulo espone solo il necessario (`pub(crate)`); i comandi Tauri sono
+`pub` perché la macro `generate_handler!` deve poterli riferire come
+`commands::nome_comando`.
+
+## AppState
+
+```rust
+pub struct AppState {
+    pub api_key: Mutex<Option<String>>,
+    pub username: Mutex<Option<String>>,
+    pub watcher_generation: AtomicU64,
+}
+```
+
+- `api_key` / `username`: credenziali tenute in memoria dopo l'avvio (la chiave
+  viene decifrata da `credentials.json`).
+- `watcher_generation`: generazione corrente dei watcher. Ogni riavvio la
+  incrementa; i thread vecchi la confrontano con la propria e terminano.
+
+## Comandi Tauri
+
+Registrati in `invoke_handler`:
+
+| Comando | Parametri | Ritorna | Cosa fa |
+|---|---|---|---|
+| `save_credentials` | `apiKey: string \| null`, `username: string` | `()` | Cifra con DPAPI la nuova chiave (se non vuota), salva l'username e aggiorna lo stato. Una chiave assente/vuota significa "mantieni quella salvata". |
+| `get_credentials` | — | `CredentialsInfo { username, has_api_key }` | Dice solo *se* esiste una chiave, mai il valore. |
+| `save_emulators` | `emulators: EmulatorConfig[]` | `()` | Espande le variabili d'ambiente, salva in `emulators.json` e riavvia i watcher. |
+| `get_emulators` | — | `EmulatorConfig[]` | Legge la configurazione e espande i percorsi. |
+| `simulate_achievement` | `cheevo: Achievement` | — | Emette `achievement-sent` (usato dalla Dashboard per provare i toast). |
+| `simulate_game_status` | `status: GameStatus` | — | Emette `game-loaded`. |
+
+## Watcher dei log
+
+`spawn_watchers()` crea un thread `watch_log()` per ogni emulatore configurato.
+Il ciclo di vita di un thread:
+
+1. **Attesa del file**: se il log non esiste, aspetta che compaia (controllo
+   ogni 2 s). Se nel frattempo i watcher sono stati riavviati, termina.
+2. **Lettura in coda (tail)**: legge riga per riga da `BufReader`, dormendo
+   500 ms quando non c'è niente di nuovo.
+3. **Log ruotato/troncato**: a EOF confronta la lunghezza del file con la
+   posizione corrente; se il file è più corto, riapre dall'inizio.
+4. **File sparito**: torna in attesa che ricompaia.
+5. **Riavvio configurazione**: a ogni riga controlla `is_stale()`; se la
+   generazione è cambiata, esce.
+
+Per emulatore tiene uno stato locale `pending_game_id`: viene impostato da
+`Game <id> loaded`, azzerato sulle righe di chiusura gioco e consumato al
+primo trigger di progresso. Sulla chiusura gioco (`is_game_unload`) il watcher
+azzera l'id e chiama `hide_overlay`, così la finestra trasparente non resta
+sopra lo schermo a emulatore chiuso.
+
+### Parsing delle righe
+
+| Riconoscimento | Funzione | Esempi di riga |
+|---|---|---|
+| Gioco caricato | `parse_game_loaded` | `[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled` |
+| Gioco chiuso | `is_game_unload` | `Game unloaded`, `Game closed`, `Game stopped`, `Game ended` |
+| Trigger progresso | `is_progress_trigger(kind, line)` | PCSX2: `achievements active`; RetroArch/Dolphin/Custom: `achievements unlocked` o `obiettivi sbloccati` |
+| Achievement sbloccato | `find_id` | `Awarding achievement 12345: First Blood` |
+
+Quando il trigger di progresso scatta con un `pending_game_id`, il backend:
+
+1. legge credenziali e id gioco;
+2. chiama `get_game_progress` (se le credenziali ci sono);
+3. sincronizza la posizione dell'overlay;
+4. emette `game-loaded` con `GameStatus`.
+
+Quando una riga contiene `Awarding achievement`, il backend estrae l'id,
+sincronizza l'overlay e, se ci sono credenziali, chiama `get_achievement` ed
+emette `achievement-sent`.
+
+Senza credenziali non si chiama l'API: si emette comunque il gioco corrente con
+titolo di ripiego `Game <id>` e progresso `0/0`, e si logga un avviso su stderr.
+
+## Aggancio alla finestra dell'emulatore
+
+Due strategie, scelte in base alla configurazione:
+
+- **Per titolo finestra** (`get_emulator_client_rect`): `EnumWindows` +
+  `GetWindowTextW`, cerca una finestra visibile il cui titolo *contiene* la
+  stringa configurata (RetroArch, Dolphin, Custom).
+- **Per nome processo** (`get_client_rect_by_process`): `EnumWindows` +
+  `GetWindowThreadProcessId` + `OpenProcess` + `GetModuleBaseNameW`, confronta
+  il nome del processo in minuscolo (PCSX2, dove il titolo della finestra
+  cambia col gioco).
+
+In entrambi i casi si legge la client area (`GetClientRect`) e la si converte in
+coordinate schermo (`ClientToScreen`). Con la rettangolo ottenuto l'overlay
+viene posizionato, ridimensionato e mostrato; se la finestra non si trova,
+l'overlay viene nascosto.
+
+## Cifratura delle credenziali (DPAPI)
+
+Il modulo `secret` incapsula `CryptProtectData` / `CryptUnprotectData` di
+Windows:
+
+- la API key viene salvata come blob cifrato (`api_key_enc`, un array di byte);
+- il blob è decifrabile **solo dallo stesso utente Windows sulla stessa
+  macchina**;
+- al primo avvio, se esiste una vecchia `api_key` in chiaro, viene cifrata e
+  cancellata (migrazione);
+- il frontend non riceve mai la chiave: `get_credentials` risponde solo con
+  `has_api_key`.
+
+Se la decifratura fallisce (utente o macchina diversi, file corrotto), l'errore
+finisce su stderr e la chiave va re-inserita.
+
+## API RetroAchievements
+
+Client HTTP condiviso (`OnceLock`) con timeout di 10 s e user agent
+`customRA/<versione>`.
+
+| Endpoint | Usato per | URL |
+|---|---|---|
+| `API_GetGameInfoAndUserProgress.php` | titolo gioco, icona, achievement sbloccati/totali | `?z=<user>&y=<key>&u=<user>&g=<game_id>` |
+| `API_GetAchievementUnlocks.php` | dettagli dell'achievement sbloccato | `?z=<user>&y=<key>&a=<id>&c=1` |
+
+`get_json()` gestisce esplicitamente:
+
+- errori di rete;
+- risposta non JSON;
+- `{"Success": false, "Error": "..."}`;
+- status HTTP non 2xx.
+
+Il `BadgeName` restituito dall'API è solo il nome del file: `badge_url()` lo
+trasforma in `https://media.retroachievements.org/Badge/<nome>.png`, altrimenti
+il toast mostrerebbe un'immagine rotta.
+
+## Avvio (`setup`)
+
+1. Legge `credentials.json`.
+2. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
+   delle versioni precedenti.
+3. Carica username e chiave in `AppState`.
+4. Configura l'overlay (click-through, fuori dalla taskbar).
+5. Avvia i watcher.
+
+Una configurazione illeggibile non blocca l'avvio: si riparte dai default.
+
+## Test
+
+I test stanno accanto al codice che coprono: `#[cfg(test)] mod tests` in
+`config.rs` e `watcher.rs`. Coprono:
+
+- `parse_game_loaded` (id estratto, righe senza gioco ignorate);
+- `find_id` (id estratto, righe rotte ignorate);
+- `is_progress_trigger` per PCSX2 e RetroArch/Dolphin;
+- `is_game_unload`;
+- `expand_env_vars` (una e più variabili, variabili sconosciute, `%` isolate).
+
+Si lanciano con `cargo test` dentro `src-tauri/`. Non ci sono test per watcher,
+API o frontend.
