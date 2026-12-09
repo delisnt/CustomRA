@@ -12,6 +12,7 @@ function CredentialsForm() {
   const [apiKey, setApiKey] = useState("");
   const [username, setUsername] = useState("");
   const [hasSavedKey, setHasSavedKey] = useState(false);
+  const [hasSavedCredentials, setHasSavedCredentials] = useState(false);
   const [saved, setSaved] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -21,6 +22,7 @@ function CredentialsForm() {
       .then((info) => {
         if (info.username) setUsername(info.username);
         setHasSavedKey(info.has_api_key);
+        setHasSavedCredentials(Boolean(info.username || info.has_api_key));
       })
       .catch((err) => {
         console.error("Lettura credenziali fallita:", err);
@@ -58,6 +60,7 @@ function CredentialsForm() {
         username,
       });
       if (apiKey.trim()) setHasSavedKey(true);
+      setHasSavedCredentials(true);
       setApiKey("");
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -66,6 +69,25 @@ function CredentialsForm() {
       setFeedback({
         ok: false,
         text: "Salvataggio non riuscito. Riprova.",
+      });
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm("Rimuovere username e API key salvati?")) return;
+    setFeedback(null);
+    try {
+      await invoke("delete_credentials");
+      setApiKey("");
+      setUsername("");
+      setHasSavedKey(false);
+      setHasSavedCredentials(false);
+      setFeedback({ ok: true, text: "Credenziali rimosse." });
+    } catch (err) {
+      console.error("Rimozione credenziali fallita:", err);
+      setFeedback({
+        ok: false,
+        text: "Rimozione non riuscita. Riprova.",
       });
     }
   };
@@ -113,6 +135,15 @@ function CredentialsForm() {
         >
           {verifying ? "Verifica in corso..." : "Verifica credenziali"}
         </button>
+        {hasSavedCredentials && (
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="text-red-600 rounded px-3 py-1 hover:bg-red-50"
+          >
+            Rimuovi credenziali
+          </button>
+        )}
       </div>
       {saved && <span className="text-green-600 text-sm">Salvato ✓</span>}
       {feedback && (

@@ -54,6 +54,11 @@ l'overlay viene nascosto e ricompare quando torna al gioco. La finestra overlay
 è `focusable: false` (Win32 `WS_EX_NOACTIVATE`), quindi non può rubare il focus
 nemmeno quando viene mostrata.
 
+La webview ha una **CSP esplicita** in `tauri.conf.json`: `default-src 'self'`,
+immagini limitate ai domini RetroAchievements (badge e icone), `style-src` con
+`'unsafe-inline'` per gli stili dinamici dei toast e `connect-src` per l'IPC di
+Tauri. Nonce e hash dei bundle vengono aggiunti da Tauri in fase di build.
+
 ## Flusso di un evento
 
 ```mermaid

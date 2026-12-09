@@ -53,6 +53,7 @@ Registrati in `invoke_handler`:
 | Comando | Parametri | Ritorna | Cosa fa |
 |---|---|---|---|
 | `save_credentials` | `apiKey: string \| null`, `username: string` | `()` | Cifra con DPAPI la nuova chiave (se non vuota), salva l'username e aggiorna lo stato. Una chiave assente/vuota significa "mantieni quella salvata". |
+| `delete_credentials` | — | `()` | Rimuove da `credentials.json` la chiave cifrata, l'eventuale chiave legacy in chiaro e lo username, e svuota lo stato in memoria. |
 | `get_credentials` | — | `CredentialsInfo { username, has_api_key }` | Dice solo *se* esiste una chiave, mai il valore. |
 | `verify_credentials` | `apiKey: string \| null`, `username: string` | `()` | Chiama `API_GetUserProfile` e conferma la coppia username/API key. Se `apiKey` è vuota usa quella salvata. |
 | `save_emulators` | `emulators: EmulatorConfig[]` | `()` | Espande le variabili d'ambiente, salva in `emulators.json` e riavvia i watcher. |

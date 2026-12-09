@@ -52,6 +52,22 @@ pub struct CredentialsInfo {
     pub has_api_key: bool,
 }
 
+/// Rimuove le credenziali salvate (chiave cifrata, eventuale chiave legacy in
+/// chiaro e username) e svuota lo stato in memoria.
+#[tauri::command]
+pub fn delete_credentials(app: AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
+    let store = app.store(CREDENTIALS_STORE).map_err(|e| e.to_string())?;
+    store.delete(API_KEY_ENC);
+    store.delete(LEGACY_API_KEY);
+    store.delete(USERNAME_KEY);
+    store.save().map_err(|e| e.to_string())?;
+
+    *state.api_key.lock().unwrap() = None;
+    *state.username.lock().unwrap() = None;
+
+    Ok(())
+}
+
 #[tauri::command]
 pub fn get_credentials(state: tauri::State<AppState>) -> CredentialsInfo {
     let has_api_key = state

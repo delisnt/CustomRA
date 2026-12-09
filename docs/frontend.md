@@ -192,6 +192,11 @@ credenziali** che invoca `verify_credentials`: il backend interroga
 form mostra sotto i campi. Se il campo API key è vuoto la verifica usa la
 chiave già salvata.
 
+Quando esistono credenziali salvate compare anche **Rimuovi credenziali**:
+dopo una conferma invoca `delete_credentials` e svuota il form. È l'unico modo
+per cancellare davvero la API key, visto che salvare con il campo vuoto la
+mantiene.
+
 ## Avvio
 
 `StartupSettings` (sezione "Avvio" delle Impostazioni) usa

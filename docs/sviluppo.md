@@ -35,8 +35,9 @@ npm run test:watch
 npm run typecheck # solo TypeScript
 ```
 
-Coprono `clampToastSettings`, `checkTrophy`, la coda dello store e il render
-dei toast e della Dashboard.
+Coprono `clampToastSettings`, `checkTrophy`, la coda dello store, il render dei
+toast, la Dashboard (anche due emulatori con lo stesso log) e il form delle
+credenziali (rimozione con conferma).
 
 **Backend**:
 
@@ -45,8 +46,10 @@ cd src-tauri
 cargo test
 ```
 
-Coprono parsing dei log, riconoscimento trigger, chiusura gioco ed espansione
-delle variabili d'ambiente (vedi [backend.md](backend.md#test)).
+Coprono parsing dei log, lettura di righe non UTF-8/incomplete, deduplica degli
+sblocchi, riconoscimento trigger e chiusura gioco, contatore obiettivi,
+bersaglio in primo piano ed espansione delle variabili d'ambiente (vedi
+[backend.md](backend.md#test)).
 
 **CI**: `.github/workflows/ci.yml` esegue su ogni push/PR `npm ci`,
 `typecheck`, `npm test`, `npm run build` su Ubuntu e `cargo test` su Windows.
@@ -85,6 +88,7 @@ installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 | "API key salvata non decifrabile" | `credentials.json` copiato da un altro utente/macchina: re-inserisci la chiave |
 | Toast fuori posizione | l'overlay si riallinea ogni secondo mentre un gioco è attivo; se l'emulatore è stato spostato tra un riallineamento e l'altro attendi un istante |
 | Nessun toast quando l'app non è in primo piano | è voluto: l'overlay si nasconde sopra altre applicazioni e ricompare quando torni al gioco |
+| Badge o icone non visibili | la CSP blocca un host: aggiungi il dominio a `img-src` in `tauri.conf.json` |
 | `cargo test` non compila | stai compilando fuori da Windows: il codice usa `winapi` e `crypt32` |
 | Due overlay | non dovrebbe più accadere: l'app è a istanza singola e la seconda apertura porta in primo piano la prima |
 

@@ -36,6 +36,7 @@ pub fn run() {
             commands::simulate_achievement,
             commands::simulate_game_status,
             commands::save_credentials,
+            commands::delete_credentials,
             commands::verify_credentials,
             commands::get_credentials,
             commands::save_emulators,
