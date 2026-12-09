@@ -115,7 +115,7 @@ export type GameStatusTheme = {
 export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
   classic: {
     content: "flex items-center gap-3 w-full h-full",
-    badgeWrapper: "",
+    badgeWrapper: "flex items-center justify-center",
     badge: "w-10 h-10 rounded",
     body: "flex flex-col justify-center",
     label: () => null,

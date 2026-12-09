@@ -151,19 +151,22 @@ pub(crate) fn current_credentials(app: &AppHandle) -> (String, String) {
 /// Aggiunge un achievement allo storico, tenendo solo i piu' recenti, e lo
 /// salva su disco: la Dashboard mostra gli ultimi achievement anche dopo un
 /// riavvio dell'app.
-pub(crate) fn remember_achievement(app: &AppHandle, achievement: &Achievement) {
+pub(crate) fn remember_achievement(app: &AppHandle, achievement: &Achievement, persist: bool) {
     let state = app.state::<AppState>();
     let mut history = state.history.lock().unwrap();
     history.push_front(achievement.clone());
     history.truncate(HISTORY_LIMIT);
 
-    if let Ok(store) = app.store(HISTORY_STORE) {
-        store.set(
-            HISTORY_KEY,
-            serde_json::json!(history.iter().collect::<Vec<_>>()),
-        );
-        if let Err(e) = store.save() {
-            log_line!("Salvataggio storico achievement fallito: {}", e);
+    // Le simulazioni di sviluppo aggiornano la UI ma non sporcano history.json.
+    if persist {
+        if let Ok(store) = app.store(HISTORY_STORE) {
+            store.set(
+                HISTORY_KEY,
+                serde_json::json!(history.iter().collect::<Vec<_>>()),
+            );
+            if let Err(e) = store.save() {
+                log_line!("Salvataggio storico achievement fallito: {}", e);
+            }
         }
     }
 }

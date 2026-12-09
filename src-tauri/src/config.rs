@@ -144,12 +144,13 @@ pub(crate) fn save_emulators(
     // Salva i percorsi gia' espansi, cosi' quello che si vede nel form e'
     // quello che verra' aperto davvero.
     for emulator in &mut emulators {
-        emulator.log_path = expand_env_vars(&emulator.log_path);
+        emulator.name = emulator.name.trim().to_string();
+        emulator.log_path = expand_env_vars(&emulator.log_path).trim().to_string();
 
-        if emulator.name.trim().is_empty() {
+        if emulator.name.is_empty() {
             return Err("Ogni emulatore deve avere un nome.".into());
         }
-        if emulator.log_path.trim().is_empty() {
+        if emulator.log_path.is_empty() {
             return Err(format!(
                 "Imposta il percorso del log per '{}'.",
                 emulator.name

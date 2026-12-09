@@ -191,7 +191,7 @@ pub fn open_log_folder() -> Result<(), String> {
 
 #[tauri::command]
 pub fn simulate_achievement(app: AppHandle, cheevo: Achievement) {
-    remember_achievement(&app, &cheevo);
+    remember_achievement(&app, &cheevo, false);
     show_overlay(&app);
     let _ = app.emit("achievement-sent", cheevo);
 }

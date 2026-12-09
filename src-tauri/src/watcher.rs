@@ -10,7 +10,7 @@ use crate::state::{
 };
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
 use std::sync::OnceLock;
 use std::thread;
@@ -72,6 +72,30 @@ fn unload_game(app: &AppHandle) {
     let _ = app.emit(GAME_UNLOADED_EVENT, ());
 }
 
+/// Se l'ultimo stato era `error`, il primo evento letto con successo riporta il
+/// watcher a `watching`: un errore transitorio non deve lasciare la Dashboard
+/// rossa per sempre.
+fn clear_watcher_error(app: &AppHandle, emulator_id: &str, emulator: &str, log_path: &str) {
+    let is_error = app
+        .state::<AppState>()
+        .watcher_statuses
+        .lock()
+        .unwrap()
+        .get(emulator_id)
+        .is_some_and(|status| status.kind == "error");
+
+    if is_error {
+        emit_watcher_status(
+            app,
+            emulator_id,
+            emulator,
+            log_path,
+            "watching",
+            "Monitoraggio attivo".into(),
+        );
+    }
+}
+
 fn parse_game_loaded(line: &str) -> Option<(u32, bool)> {
     // "[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled"
     let id = line
@@ -105,12 +129,39 @@ fn is_game_unload(line: &str) -> bool {
 }
 
 /// Apre il log posizionandosi in fondo: all'avvio non vogliamo rileggere tutto
-/// lo storico del file.
+/// lo storico del file. Se l'ultima riga non è terminata, parte dal suo inizio
+/// così non la legge troncata.
 fn open_log_at_end(log_path: &str) -> Option<BufReader<File>> {
-    let file = File::open(log_path).ok()?;
+    let mut file = File::open(log_path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let position = last_line_start(&mut file, len).unwrap_or(len);
     let mut reader = BufReader::new(file);
-    reader.seek(SeekFrom::End(0)).ok()?;
+    reader.seek(SeekFrom::Start(position)).ok()?;
     Some(reader)
+}
+
+const LINE_SCAN_CHUNK: usize = 4096;
+
+/// Posizione in cui inizia l'ultima riga del file: se il file finisce con
+/// `\n`, è la fine; altrimenti è l'inizio della riga incompleta.
+fn last_line_start<R: Read + Seek>(reader: &mut R, len: u64) -> std::io::Result<u64> {
+    if len == 0 {
+        return Ok(0);
+    }
+
+    let mut position = len;
+    let mut buffer = [0u8; LINE_SCAN_CHUNK];
+    while position > 0 {
+        let chunk_start = position.saturating_sub(LINE_SCAN_CHUNK as u64);
+        let chunk_len = (position - chunk_start) as usize;
+        reader.seek(SeekFrom::Start(chunk_start))?;
+        reader.read_exact(&mut buffer[..chunk_len])?;
+        if let Some(index) = buffer[..chunk_len].iter().rposition(|&byte| byte == b'\n') {
+            return Ok(chunk_start + index as u64 + 1);
+        }
+        position = chunk_start;
+    }
+    Ok(0)
 }
 
 fn reopen_from_start(log_path: &str) -> Option<BufReader<File>> {
@@ -141,6 +192,28 @@ fn read_next_line<R: BufRead + Seek>(reader: &mut R) -> std::io::Result<Option<S
         return Ok(None);
     }
     Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+#[cfg(windows)]
+fn metadata_identity(metadata: &std::fs::Metadata) -> u64 {
+    use std::os::windows::fs::MetadataExt;
+    metadata.creation_time()
+}
+
+#[cfg(not(windows))]
+fn metadata_identity(_metadata: &std::fs::Metadata) -> u64 {
+    0
+}
+
+fn log_file_identity(log_path: &str) -> Option<u64> {
+    std::fs::metadata(log_path)
+        .ok()
+        .map(|metadata| metadata_identity(&metadata))
+}
+
+/// Vero se il file è stato troncato o sostituito da un altro file.
+fn should_reopen(known: Option<u64>, current: u64, len: u64, position: u64) -> bool {
+    len < position || known.is_some_and(|identity| identity != current)
 }
 
 /// Vero quando i watcher sono stati riavviati: il thread della generazione
@@ -347,6 +420,7 @@ fn watch_log(
         None => return,
     };
 
+    let mut known_identity = log_file_identity(&log_path);
     let mut pending_game_id: Option<u32> = None;
     let mut pending_hardcore = false;
     // Stato del gioco attivo: serve a riallineare l'overlay e ad aggiornare il
@@ -374,12 +448,14 @@ fn watch_log(
                 match std::fs::metadata(&log_path) {
                     Ok(metadata) => {
                         let position = reader.stream_position().unwrap_or(0);
-                        if metadata.len() < position {
-                            // Log ruotato o troncato: riparti dall'inizio.
+                        let identity = metadata_identity(&metadata);
+                        if should_reopen(known_identity, identity, metadata.len(), position) {
+                            // Log troncato o sostituito: riparti dall'inizio.
                             if let Some(fresh) = reopen_from_start(&log_path) {
                                 reader = fresh;
                             }
                         }
+                        known_identity = Some(identity);
                     }
                     // File sparito (emulatore chiuso): non lasciare l'overlay
                     // a schermo mentre si aspetta che il log ricompaia.
@@ -398,12 +474,15 @@ fn watch_log(
                         ) {
                             return;
                         }
+                        known_identity = log_file_identity(&log_path);
                     }
                 }
                 thread::sleep(Duration::from_millis(500));
                 continue;
             }
             Ok(Some(line)) => {
+                clear_watcher_error(&app, &emulator_id, &emulator, &log_path);
+
                 // "Game X loaded" ha lo stesso formato su RetroArch e PCSX2
                 if line.contains("loaded") && line.contains("Game ") {
                     if let Some((id, hardcore)) = parse_game_loaded(&line) {
@@ -475,7 +554,7 @@ fn watch_log(
                             if !api_key.is_empty() && !username.is_empty() {
                                 match rt.block_on(get_achievement(id, &api_key, &username)) {
                                     Ok(result) => {
-                                        remember_achievement(&app, &result);
+                                        remember_achievement(&app, &result, true);
                                         let _ = app.emit("achievement-sent", result);
                                     }
                                     Err(e) => {
@@ -530,7 +609,10 @@ fn watch_log(
                     Err(_) => open_log_at_end(&log_path),
                 };
                 match reopened {
-                    Some(fresh) => reader = fresh,
+                    Some(fresh) => {
+                        reader = fresh;
+                        known_identity = log_file_identity(&log_path);
+                    }
                     None => {
                         // Il file non si riapre: emulatore chiuso, nascondi
                         // l'overlay e svuota la Dashboard.
@@ -548,6 +630,7 @@ fn watch_log(
                         ) {
                             return;
                         }
+                        known_identity = log_file_identity(&log_path);
                     }
                 }
                 thread::sleep(Duration::from_millis(500));
@@ -745,5 +828,28 @@ mod tests {
         assert!(!already_awarded(&mut recent, 1));
         assert!(already_awarded(&mut recent, 1));
         assert!(!already_awarded(&mut recent, 2));
+    }
+
+    #[test]
+    fn trova_l_inizio_dell_ultima_riga() {
+        let mut complete = Cursor::new(b"abc\ndef\n".to_vec());
+        assert_eq!(last_line_start(&mut complete, 8).unwrap(), 8);
+
+        let mut partial = Cursor::new(b"abc\ndef".to_vec());
+        assert_eq!(last_line_start(&mut partial, 7).unwrap(), 4);
+
+        let mut no_newline = Cursor::new(b"abc".to_vec());
+        assert_eq!(last_line_start(&mut no_newline, 3).unwrap(), 0);
+
+        let mut empty = Cursor::new(Vec::new());
+        assert_eq!(last_line_start(&mut empty, 0).unwrap(), 0);
+    }
+
+    #[test]
+    fn riapre_il_log_se_cambia_o_si_accorcia() {
+        assert!(should_reopen(Some(1), 2, 100, 50));
+        assert!(should_reopen(Some(1), 1, 40, 50));
+        assert!(!should_reopen(Some(1), 1, 100, 50));
+        assert!(!should_reopen(None, 1, 100, 50));
     }
 }

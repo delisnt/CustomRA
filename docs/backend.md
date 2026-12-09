@@ -64,7 +64,7 @@ Registrati in `invoke_handler`:
 | `get_watcher_statuses` | — | `WatcherStatus[]` | Ultimo stato noto di ogni watcher, per la Dashboard al montaggio. |
 | `get_achievement_history` | — | `Achievement[]` | Storico in memoria degli achievement sbloccati (max 20, dal più recente). |
 | `open_log_folder` | — | `()` | Apre Esplora risorse sulla cartella del log, selezionando il file. |
-| `simulate_achievement` | `cheevo: Achievement` | — | Emette `achievement-sent` (usato dalla Dashboard per provare i toast). |
+| `simulate_achievement` | `cheevo: Achievement` | - | Emette `achievement-sent` (usato dalla Dashboard per provare i toast); aggiorna lo storico in memoria ma non scrive `history.json`. |
 | `simulate_game_status` | `status: GameStatus` | — | Emette `game-loaded`. |
 
 ## Watcher dei log
@@ -78,12 +78,13 @@ Il ciclo di vita di un thread:
    ogni 2 s). Se nel frattempo i watcher sono stati riavviati, termina.
 2. **Lettura in coda (tail)**: legge riga per riga da `BufReader`, dormendo
    500 ms quando non c'è niente di nuovo.
-3. **Log ruotato/troncato**: a EOF confronta la lunghezza del file con la
-   posizione corrente; se il file è più corto, riapre dall'inizio.
+3. **Log ruotato/troncato**: a EOF confronta lunghezza e identità del file
+   (creation time su Windows); se è più corto o è un altro file, riapre
+   dall'inizio.
 4. **File sparito**: nasconde l'overlay e torna in attesa che ricompaia.
 5. **Riavvio configurazione**: a ogni riga controlla `is_stale()`; se la
    generazione è cambiata, esce.
-6. **Riallineamento overlay**: mentre un gioco è attivo (`active_game` è
+6. **Riallineamento overlay**: mentre un gioco è attivo (`active_status` è
    impostato) riallinea l'overlay alla finestra dell'emulatore ogni secondo.
 
 ### Stato dei watcher
@@ -103,6 +104,8 @@ stato è anche conservato in `AppState.watcher_statuses` (per `id`
 dell'emulatore) e letto con `get_watcher_statuses` al montaggio (gli eventi di
 avvio possono precedere il listener). Quando si salva la configurazione i
 watcher ripubblicano `watcher-status-reset` e gli stati vecchi vengono scartati.
+Dopo un errore transitorio, il primo evento letto con successo riporta lo stato
+a `watching`.
 
 Per emulatore tiene due stati locali: `pending_game_id` (impostato da
 `Game <id> loaded` e consumato al primo trigger di progresso) e
