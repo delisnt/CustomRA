@@ -7,6 +7,7 @@ use crate::retroachievements::{get_achievement, get_game_progress};
 use crate::state::{
     current_credentials, remember_achievement, AppState, GameStatus, WatcherStatus, WindowTarget,
 };
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
@@ -31,6 +32,10 @@ const GAME_LOADED_EVENT: &str = "game-loaded";
 const GAME_PROGRESS_EVENT: &str = "game-progress-updated";
 /// Gioco chiuso: la Dashboard torna a "Nessun gioco rilevato".
 const GAME_UNLOADED_EVENT: &str = "game-unloaded";
+
+/// Quanti id di achievement ricordare per non duplicare i toast quando il log
+/// viene riletto (rotazione, troncamento o errore di lettura).
+const RECENT_AWARD_LIMIT: usize = 128;
 
 fn emit_watcher_status(
     app: &AppHandle,
@@ -102,6 +107,32 @@ fn open_log_at_end(log_path: &str) -> Option<BufReader<File>> {
 
 fn reopen_from_start(log_path: &str) -> Option<BufReader<File>> {
     File::open(log_path).ok().map(BufReader::new)
+}
+
+/// Riapre il log alla posizione indicata, senza rileggere cio' che e' gia'
+/// stato processato.
+fn reopen_at(log_path: &str, position: u64) -> Option<BufReader<File>> {
+    let file = File::open(log_path).ok()?;
+    let mut reader = BufReader::new(file);
+    reader.seek(SeekFrom::Start(position)).ok()?;
+    Some(reader)
+}
+
+/// Legge una riga completa. I log degli emulatori non sono sempre UTF-8, quindi
+/// si leggono i byte e si convertono in modo lossy invece di far fallire la
+/// lettura. Una riga senza `\n` viene rimessa in attesa: l'emulatore potrebbe
+/// averla scritta solo a meta'.
+fn read_next_line<R: BufRead + Seek>(reader: &mut R) -> std::io::Result<Option<String>> {
+    let mut bytes = Vec::new();
+    let read = reader.read_until(b'\n', &mut bytes)?;
+    if read == 0 {
+        return Ok(None);
+    }
+    if !bytes.ends_with(b"\n") {
+        reader.seek(SeekFrom::Current(-(read as i64)))?;
+        return Ok(None);
+    }
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 /// Vero quando i watcher sono stati riavviati: il thread della generazione
@@ -241,6 +272,19 @@ fn increment_unlocked(status: &mut GameStatus) {
     }
 }
 
+/// Vero se l'id e' gia' stato gestito: evita toast e incrementi doppi quando
+/// il file viene riletto da capo. Ricorda solo gli ultimi `RECENT_AWARD_LIMIT`.
+fn already_awarded(recent: &mut VecDeque<u32>, id: u32) -> bool {
+    if recent.contains(&id) {
+        return true;
+    }
+    recent.push_back(id);
+    if recent.len() > RECENT_AWARD_LIMIT {
+        recent.pop_front();
+    }
+    false
+}
+
 /// Legge in continuo il file di log di UN emulatore ed emette gli eventi
 /// verso l'overlay. Ogni emulatore configurato ha il proprio thread.
 fn watch_log(
@@ -269,6 +313,8 @@ fn watch_log(
     // Stato del gioco attivo: serve a riallineare l'overlay e ad aggiornare il
     // contatore degli obiettivi senza rifare una chiamata API a ogni sblocco.
     let mut active_status: Option<GameStatus> = None;
+    // Id gia' gestiti: se il log viene riletto non si duplicano i toast.
+    let mut recent_awards: VecDeque<u32> = VecDeque::new();
     let mut last_sync = Instant::now();
 
     loop {
@@ -284,9 +330,8 @@ fn watch_log(
             last_sync = Instant::now();
         }
 
-        let mut line = String::new();
-        match reader.read_line(&mut line) {
-            Ok(0) => {
+        match read_next_line(&mut reader) {
+            Ok(None) => {
                 match std::fs::metadata(&log_path) {
                     Ok(metadata) => {
                         let position = reader.stream_position().unwrap_or(0);
@@ -311,7 +356,7 @@ fn watch_log(
                 thread::sleep(Duration::from_millis(500));
                 continue;
             }
-            Ok(_) => {
+            Ok(Some(line)) => {
                 // "Game X loaded" ha lo stesso formato su RetroArch e PCSX2
                 if line.contains("loaded") && line.contains("Game ") {
                     if let Some(id) = parse_game_loaded(&line) {
@@ -342,44 +387,48 @@ fn watch_log(
                 // --- Sblocco achievement: stesso formato per entrambi ---
                 if line.contains("Awarding achievement") {
                     if let Some(id) = find_id(&line) {
-                        sync_overlay_position(&app, &target);
+                        // Il log puo' essere riletto (rotazione o errore): lo
+                        // stesso id non deve produrre un secondo toast.
+                        if !already_awarded(&mut recent_awards, id) {
+                            sync_overlay_position(&app, &target);
 
-                        // Il log e' la fonte autorevole dello sblocco: aggiorna
-                        // subito il contatore, anche se la chiamata API per i
-                        // dettagli dovesse fallire.
-                        if let Some(status) = active_status.as_mut() {
-                            increment_unlocked(status);
-                            let _ = app.emit(GAME_PROGRESS_EVENT, status.clone());
-                        }
-
-                        let (api_key, username) = current_credentials(&app);
-
-                        if !api_key.is_empty() && !username.is_empty() {
-                            match rt.block_on(get_achievement(id, &api_key, &username)) {
-                                Ok(result) => {
-                                    remember_achievement(&app, &result);
-                                    let _ = app.emit("achievement-sent", result);
-                                }
-                                Err(e) => {
-                                    eprintln!("Errore recupero achievement: {}", e);
-                                    emit_watcher_status(
-                                        &app,
-                                        &emulator,
-                                        &log_path,
-                                        "error",
-                                        format!("Errore RetroAchievements: {}", e),
-                                    );
-                                }
+                            // Il log e' la fonte autorevole dello sblocco: aggiorna
+                            // subito il contatore, anche se la chiamata API per i
+                            // dettagli dovesse fallire.
+                            if let Some(status) = active_status.as_mut() {
+                                increment_unlocked(status);
+                                let _ = app.emit(GAME_PROGRESS_EVENT, status.clone());
                             }
-                        } else {
-                            eprintln!("Credenziali RA non impostate, salto il recupero dettagli achievement");
-                            emit_watcher_status(
-                                &app,
-                                &emulator,
-                                &log_path,
-                                "error",
-                                "Credenziali RetroAchievements non impostate".into(),
-                            );
+
+                            let (api_key, username) = current_credentials(&app);
+
+                            if !api_key.is_empty() && !username.is_empty() {
+                                match rt.block_on(get_achievement(id, &api_key, &username)) {
+                                    Ok(result) => {
+                                        remember_achievement(&app, &result);
+                                        let _ = app.emit("achievement-sent", result);
+                                    }
+                                    Err(e) => {
+                                        eprintln!("Errore recupero achievement: {}", e);
+                                        emit_watcher_status(
+                                            &app,
+                                            &emulator,
+                                            &log_path,
+                                            "error",
+                                            format!("Errore RetroAchievements: {}", e),
+                                        );
+                                    }
+                                }
+                            } else {
+                                eprintln!("Credenziali RA non impostate, salto il recupero dettagli achievement");
+                                emit_watcher_status(
+                                    &app,
+                                    &emulator,
+                                    &log_path,
+                                    "error",
+                                    "Credenziali RetroAchievements non impostate".into(),
+                                );
+                            }
                         }
                     }
                 }
@@ -393,8 +442,15 @@ fn watch_log(
                     "error",
                     format!("Errore di lettura del log: {}", e),
                 );
-                // Riprova a riaprire il file: un handle rotto non deve fermare il watcher.
-                match reopen_from_start(&log_path) {
+                // Riapri alla posizione raggiunta, non dall'inizio: rileggere
+                // tutto duplicherebbe toast e storico per le righe gia' viste.
+                // Se la posizione non e' recuperabile, meglio perdere qualche
+                // riga che ripeterla.
+                let reopened = match reader.stream_position() {
+                    Ok(position) => reopen_at(&log_path, position),
+                    Err(_) => open_log_at_end(&log_path),
+                };
+                match reopened {
                     Some(fresh) => reader = fresh,
                     None => {
                         // Il file non si riapre: emulatore chiuso, nascondi
@@ -465,6 +521,7 @@ fn find_id(line: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     #[test]
     fn parse_game_loaded_estrae_l_id() {
@@ -549,5 +606,39 @@ mod tests {
         let mut status = game_status(0, 0);
         increment_unlocked(&mut status);
         assert_eq!(status.unlocked, 0);
+    }
+
+    #[test]
+    fn legge_righe_non_utf8_senza_errore() {
+        let mut reader = Cursor::new(b"riga valida\nAwarding achievement 1: caf\xe9\n".to_vec());
+
+        assert_eq!(
+            read_next_line(&mut reader).unwrap().as_deref(),
+            Some("riga valida\n")
+        );
+        let line = read_next_line(&mut reader).unwrap().unwrap();
+        assert!(line.contains("Awarding achievement 1"));
+        assert_eq!(read_next_line(&mut reader).unwrap(), None);
+    }
+
+    #[test]
+    fn attende_una_riga_incompleta() {
+        let mut reader = Cursor::new(b"Game 4033 loa".to_vec());
+        assert_eq!(read_next_line(&mut reader).unwrap(), None);
+
+        // Il resto arriva dopo: la riga si legge intera, non a meta'.
+        reader.get_mut().extend_from_slice(b"ded\n");
+        assert_eq!(
+            read_next_line(&mut reader).unwrap().as_deref(),
+            Some("Game 4033 loaded\n")
+        );
+    }
+
+    #[test]
+    fn ignora_gli_sblocchi_gia_visti() {
+        let mut recent = VecDeque::new();
+        assert!(!already_awarded(&mut recent, 1));
+        assert!(already_awarded(&mut recent, 1));
+        assert!(!already_awarded(&mut recent, 2));
     }
 }

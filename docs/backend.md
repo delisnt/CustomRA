@@ -114,6 +114,13 @@ resta sopra lo schermo a emulatore chiuso.
 | Trigger progresso | `is_progress_trigger(kind, line)` | PCSX2: `achievements active`; RetroArch/Dolphin/Custom: `achievements unlocked` o `obiettivi sbloccati` |
 | Achievement sbloccato | `find_id` | `Awarding achievement 12345: First Blood` |
 
+Le righe sono lette come byte e convertite in modo lossy: un log non UTF-8 non
+fa fallire il watcher. Una riga senza `\n` (l'emulatore la sta ancora
+scrivendo) viene rimessa in attesa e riletta quando è completa. Se una lettura
+fallisce il file viene riaperto alla posizione raggiunta, non dall'inizio, così
+non si duplicano toast e storico; gli id degli achievement già gestiti vengono
+ricordati per la stessa ragione.
+
 Quando il trigger di progresso scatta con un `pending_game_id`, il backend:
 
 1. legge credenziali e id gioco;

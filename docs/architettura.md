@@ -108,7 +108,10 @@ Tipi principali:
   immediato, senza riavviare l'app.
 - Se il log non esiste, il thread **aspetta** che compaia (polling ogni 2 s)
   invece di morire.
-- Se il log ruota o viene troncato, il watcher riapre il file dall'inizio.
+- Le righe si leggono come byte (UTF-8 lossy) e solo quando sono complete; un
+  errore di lettura riapre il file alla posizione raggiunta, mai dall'inizio.
+- Se il log ruota o viene troncato, il watcher riapre il file dall'inizio; gli
+  achievement già visti non vengono duplicati.
 - Se il log sparisce (emulatore chiuso) il watcher nasconde l'overlay, emette
   `game-unloaded` e torna in attesa.
 - Mentre un gioco è attivo l'overlay viene riallineato ogni secondo, così
