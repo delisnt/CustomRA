@@ -24,9 +24,7 @@ pub(crate) fn init(log_dir: &Path) -> Result<PathBuf, String> {
 
     if let Ok(metadata) = fs::metadata(&path) {
         if metadata.len() > MAX_LOG_BYTES {
-            let rotated = path.with_file_name(format!("{}.1", LOG_FILE_NAME));
-            let _ = fs::remove_file(&rotated);
-            let _ = fs::rename(&path, rotated);
+            rotate_file(&path);
         }
     }
 
@@ -46,17 +44,51 @@ pub(crate) fn path() -> Option<&'static Path> {
     LOG_PATH.get().map(PathBuf::as_path)
 }
 
+fn rotate_file(path: &Path) {
+    let rotated = path.with_file_name(format!("{}.1", LOG_FILE_NAME));
+    let _ = fs::remove_file(&rotated);
+    let _ = fs::rename(path, rotated);
+}
+
+/// Ruota il log quando supera il limite anche durante una sessione lunga.
+/// Su Windows il file va chiuso prima della rename, altrimenti l'operazione
+/// fallisce perché l'handle è ancora aperto.
+fn rotate_if_needed(path: &Path, file: &mut Option<File>) {
+    let Some(handle) = file.as_ref() else {
+        return;
+    };
+    let Ok(metadata) = handle.metadata() else {
+        return;
+    };
+    if metadata.len() <= MAX_LOG_BYTES {
+        return;
+    }
+
+    *file = None;
+    rotate_file(path);
+    if let Ok(new_file) = OpenOptions::new().create(true).append(true).open(path) {
+        *file = Some(new_file);
+    }
+}
+
 /// Scrive una riga con timestamp locale. Un errore di scrittura viene ignorato:
 /// il log non deve far fallire l'operazione che lo ha generato.
 pub(crate) fn write_line(message: &str) {
     let timestamp = timestamp();
-    if let Some(file) = LOG_FILE.get() {
-        if let Ok(mut guard) = file.lock() {
-            if let Some(file) = guard.as_mut() {
-                let _ = writeln!(file, "[{}] {}", timestamp, message);
-                let _ = file.flush();
-            }
-        }
+    let Some(path) = path() else {
+        return;
+    };
+    let Some(file) = LOG_FILE.get() else {
+        return;
+    };
+    let Ok(mut guard) = file.lock() else {
+        return;
+    };
+
+    rotate_if_needed(path, &mut guard);
+    if let Some(file) = guard.as_mut() {
+        let _ = writeln!(file, "[{}] {}", timestamp, message);
+        let _ = file.flush();
     }
 }
 
@@ -95,3 +127,32 @@ macro_rules! log_line {
 }
 
 pub(crate) use log_line;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ruota_il_file_oltre_il_limite() {
+        let dir = std::env::temp_dir().join(format!("customra_log_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(LOG_FILE_NAME);
+
+        {
+            let file = File::create(&path).unwrap();
+            file.set_len(MAX_LOG_BYTES + 1).unwrap();
+        }
+        let file = OpenOptions::new().append(true).open(&path).unwrap();
+        let mut file = Some(file);
+
+        rotate_if_needed(&path, &mut file);
+
+        assert!(path.with_file_name(format!("{}.1", LOG_FILE_NAME)).exists());
+        assert!(path.exists());
+        assert!(file.is_some());
+
+        drop(file);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

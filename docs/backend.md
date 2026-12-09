@@ -228,8 +228,9 @@ Una configurazione illeggibile non blocca l'avvio: si riparte dai default.
 I moduli chiamano `log_line!` (definito in `logging.rs`) al posto di
 `eprintln!`: scrive su stderr e, se il file è inizializzato, anche su
 `customra.log` con timestamp locale. Oltre 5 MB il file viene ruotato in
-`customra.log.1`. Il comando `open_log_folder` apre Esplora risorse sulla
-cartella del log selezionando il file.
+`customra.log.1`, anche durante una sessione lunga. Il comando
+`open_log_folder` apre Esplora risorse sulla cartella del log selezionando il
+file.
 
 ## Test
 
