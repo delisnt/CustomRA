@@ -541,6 +541,14 @@ async fn get_game_progress(
     ))
 }
 
+/// `BadgeName` dell'API RA è solo il nome del file (es. "00083"): va
+/// trasformato nell'URL completo, altrimenti il frontend mostra un'immagine rotta.
+fn badge_url(badge: Option<String>) -> Option<String> {
+    badge
+        .filter(|name| !name.trim().is_empty())
+        .map(|name| format!("https://media.retroachievements.org/Badge/{}.png", name))
+}
+
 async fn get_achievement(id: u32, api_key: &str, user: &str) -> Result<Achievement, String> {
     let url = format!(
         "https://retroachievements.org/API/API_GetAchievementUnlocks.php?z={}&y={}&a={}&c=1",
@@ -555,7 +563,7 @@ async fn get_achievement(id: u32, api_key: &str, user: &str) -> Result<Achieveme
         description: full_data.achievement.description,
         r#type: full_data.achievement.r#type,
         points: full_data.achievement.points,
-        badge: full_data.achievement.badge,
+        badge: badge_url(full_data.achievement.badge),
     })
 }
 
