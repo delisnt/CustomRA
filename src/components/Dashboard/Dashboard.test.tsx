@@ -1,16 +1,17 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { listeners } = vi.hoisted(() => ({
+const { listeners, watcherStatuses } = vi.hoisted(() => ({
   listeners: new Map<string, (event: { payload: unknown }) => void>(),
+  watcherStatuses: [] as unknown[],
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn((command: string) => {
-    if (
-      command === "get_watcher_statuses" ||
-      command === "get_achievement_history"
-    ) {
+    if (command === "get_watcher_statuses") {
+      return Promise.resolve(watcherStatuses);
+    }
+    if (command === "get_achievement_history") {
       return Promise.resolve([]);
     }
     return Promise.resolve({ username: null, has_api_key: true });
@@ -40,6 +41,7 @@ const gameStatus = {
 afterEach(() => {
   cleanup();
   listeners.clear();
+  watcherStatuses.length = 0;
 });
 
 describe("Dashboard", () => {
@@ -75,5 +77,31 @@ describe("Dashboard", () => {
       listeners.get("game-unloaded")?.({ payload: null });
     });
     expect(await screen.findByText("Nessun gioco rilevato")).toBeInTheDocument();
+  });
+
+  it("mostra due emulatori che condividono lo stesso log", async () => {
+    watcherStatuses.push(
+      {
+        id: "retroarch",
+        emulator: "RetroArch",
+        log_path: "C:\\logs\\emu.log",
+        kind: "watching",
+        message: "Monitoraggio attivo",
+      },
+      {
+        id: "dolphin",
+        emulator: "Dolphin",
+        log_path: "C:\\logs\\emu.log",
+        kind: "error",
+        message: "Errore di lettura",
+      },
+    );
+
+    render(<Dashboard />);
+
+    expect(await screen.findByText("RetroArch")).toBeInTheDocument();
+    expect(screen.getByText("Dolphin")).toBeInTheDocument();
+    expect(screen.getByText("Monitoraggio attivo")).toBeInTheDocument();
+    expect(screen.getByText("Errore di lettura")).toBeInTheDocument();
   });
 });

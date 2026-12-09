@@ -174,7 +174,8 @@ La sezione dashboard mostra:
 - **Banner credenziali** — se `get_credentials` risponde `has_api_key: false`
   compare un avviso che porta a Impostazioni;
 - **Stato emulatori** — ascolta `watcher-status` e mostra un pallino
-  verde/giallo/rosso con nome e messaggio per ogni log;
+  verde/giallo/rosso con nome e messaggio per ogni emulatore (chiave `id`,
+  quindi due emulatori possono condividere lo stesso log);
 - **Achievement recenti** — legge `get_achievement_history` al montaggio e
   ascolta `achievement-sent` per aggiungere i nuovi in cima (max 20, badge,
   titolo, descrizione e punti).

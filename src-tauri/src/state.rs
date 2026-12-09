@@ -111,8 +111,9 @@ pub struct AppState {
     /// Incrementata a ogni riavvio dei watcher: i thread con una generazione
     /// vecchia si accorgono di essere obsoleti e terminano.
     pub watcher_generation: AtomicU64,
-    /// Ultimo stato noto di ogni watcher, per chiave `log_path`. Serve alla
-    /// Dashboard quando si apre dopo che gli eventi sono gia' stati emessi.
+    /// Ultimo stato noto di ogni watcher, per chiave `id` dell'emulatore.
+    /// Serve alla Dashboard quando si apre dopo che gli eventi sono gia' stati
+    /// emessi; due emulatori possono condividere lo stesso `log_path`.
     pub watcher_statuses: Mutex<HashMap<String, WatcherStatus>>,
     /// Achievement sbloccati in questa sessione, dal piu' recente.
     pub history: Mutex<VecDeque<Achievement>>,
@@ -121,6 +122,9 @@ pub struct AppState {
 /// Stato di un watcher, inviato alla Dashboard con l'evento `watcher-status`.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct WatcherStatus {
+    /// Id dell'emulatore configurato: e' la chiave univoca, perche' due
+    /// emulatori possono puntare allo stesso `log_path`.
+    pub id: String,
     pub emulator: String,
     pub log_path: String,
     /// `waiting` (log assente), `watching` (attivo) oppure `error`.

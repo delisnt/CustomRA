@@ -40,7 +40,9 @@ pub struct AppState {
   viene decifrata da `credentials.json`).
 - `watcher_generation`: generazione corrente dei watcher. Ogni riavvio la
   incrementa; i thread vecchi la confrontano con la propria e terminano.
-- `watcher_statuses`: ultimo stato noto per `log_path`, letto dalla Dashboard.
+- `watcher_statuses`: ultimo stato noto per `id` dell'emulatore, letto dalla
+  Dashboard. La chiave è l'id e non `log_path`: due emulatori possono puntare
+  allo stesso file di log.
 - `history`: ultimi 20 achievement sbloccati nella sessione (dal più recente),
   alimentato da `remember_achievement`.
 
@@ -82,7 +84,7 @@ Il ciclo di vita di un thread:
 ### Stato dei watcher
 
 Ogni watcher emette l'evento `watcher-status` con
-`{ emulator, log_path, kind, message }`:
+`{ id, emulator, log_path, kind, message }`:
 
 | `kind` | Quando |
 |---|---|
@@ -92,10 +94,10 @@ Ogni watcher emette l'evento `watcher-status` con
 
 La Dashboard ascolta l'evento e mostra nome emulatore, stato e messaggio,
 così un percorso sbagliato o un errore API non restano solo su stderr. Lo
-stato è anche conservato in `AppState.watcher_statuses` e letto con
-`get_watcher_statuses` al montaggio (gli eventi di avvio possono precedere il
-listener). Quando si salva la configurazione i watcher ripubblicano
-`watcher-status-reset` e gli stati vecchi vengono scartati.
+stato è anche conservato in `AppState.watcher_statuses` (per `id`
+dell'emulatore) e letto con `get_watcher_statuses` al montaggio (gli eventi di
+avvio possono precedere il listener). Quando si salva la configurazione i
+watcher ripubblicano `watcher-status-reset` e gli stati vecchi vengono scartati.
 
 Per emulatore tiene due stati locali: `pending_game_id` (impostato da
 `Game <id> loaded` e consumato al primo trigger di progresso) e

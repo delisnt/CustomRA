@@ -18,6 +18,8 @@ export type GameStatus = {
 /// Stato di un watcher di log, inviato dal backend con l'evento
 /// `watcher-status`.
 export type WatcherStatus = {
+  /** Id dell'emulatore: chiave univoca, due emulatori possono avere lo stesso log. */
+  id: string;
   emulator: string;
   log_path: string;
   kind: "waiting" | "watching" | "error";

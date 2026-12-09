@@ -75,7 +75,7 @@ function Dashboard() {
       (event) => {
         setWatchStatuses((prev) => ({
           ...prev,
-          [event.payload.log_path]: event.payload,
+          [event.payload.id]: event.payload,
         }));
       },
     );
@@ -89,7 +89,7 @@ function Dashboard() {
     invoke<WatcherStatus[]>("get_watcher_statuses")
       .then((list) =>
         setWatchStatuses(
-          Object.fromEntries(list.map((status) => [status.log_path, status])),
+          Object.fromEntries(list.map((status) => [status.id, status])),
         ),
       )
       .catch((err) =>
@@ -201,7 +201,7 @@ function Dashboard() {
                 <h2 className="font-semibold text-lg">Stato emulatori</h2>
                 {statusList.map((status) => (
                   <div
-                    key={status.log_path}
+                    key={status.id}
                     className="flex items-start gap-2 bg-slate-300 rounded px-3 py-2"
                   >
                     <span

@@ -39,12 +39,14 @@ const RECENT_AWARD_LIMIT: usize = 128;
 
 fn emit_watcher_status(
     app: &AppHandle,
+    emulator_id: &str,
     emulator: &str,
     log_path: &str,
     kind: &str,
     message: String,
 ) {
     let status = WatcherStatus {
+        id: emulator_id.to_string(),
         emulator: emulator.to_string(),
         log_path: log_path.to_string(),
         kind: kind.to_string(),
@@ -55,7 +57,7 @@ fn emit_watcher_status(
         .watcher_statuses
         .lock()
         .unwrap()
-        .insert(status.log_path.clone(), status.clone());
+        .insert(status.id.clone(), status.clone());
 
     let _ = app.emit(WATCHER_STATUS_EVENT, status);
 }
@@ -150,11 +152,13 @@ fn is_stale(app: &AppHandle, generation: u64) -> bool {
 fn wait_for_log(
     app: &AppHandle,
     generation: u64,
+    emulator_id: &str,
     emulator: &str,
     log_path: &str,
 ) -> Option<BufReader<File>> {
     emit_watcher_status(
         app,
+        emulator_id,
         emulator,
         log_path,
         "waiting",
@@ -166,7 +170,14 @@ fn wait_for_log(
             return None;
         }
         if let Some(reader) = open_log_at_end(log_path) {
-            emit_watcher_status(app, emulator, log_path, "watching", "Monitoraggio attivo".into());
+            emit_watcher_status(
+                app,
+                emulator_id,
+                emulator,
+                log_path,
+                "watching",
+                "Monitoraggio attivo".into(),
+            );
             eprintln!("Log '{}' trovato, avvio il monitoraggio", log_path);
             return Some(reader);
         }
@@ -179,11 +190,12 @@ fn wait_for_log(
 fn refresh_reader(
     app: &AppHandle,
     generation: u64,
+    emulator_id: &str,
     emulator: &str,
     log_path: &str,
     reader: &mut BufReader<File>,
 ) -> bool {
-    match wait_for_log(app, generation, emulator, log_path) {
+    match wait_for_log(app, generation, emulator_id, emulator, log_path) {
         Some(fresh) => {
             *reader = fresh;
             true
@@ -216,6 +228,7 @@ fn shared_runtime() -> Option<&'static Runtime> {
 fn load_game_status(
     app: &AppHandle,
     rt: &Runtime,
+    emulator_id: &str,
     emulator: &str,
     log_path: &str,
     game_id: u32,
@@ -233,6 +246,7 @@ fn load_game_status(
         eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
         emit_watcher_status(
             app,
+            emulator_id,
             emulator,
             log_path,
             "error",
@@ -253,6 +267,7 @@ fn load_game_status(
             eprintln!("Errore recupero progresso gioco: {}", e);
             emit_watcher_status(
                 app,
+                emulator_id,
                 emulator,
                 log_path,
                 "error",
@@ -290,6 +305,7 @@ fn already_awarded(recent: &mut VecDeque<u32>, id: u32) -> bool {
 fn watch_log(
     app: AppHandle,
     generation: u64,
+    emulator_id: String,
     log_path: String,
     emulator: String,
     target: WindowTarget,
@@ -303,7 +319,7 @@ fn watch_log(
     // Se il log non esiste ancora (emulatore mai avviato o percorso sbagliato)
     // aspettiamo che compaia: prima il thread moriva in silenzio e l'app restava
     // senza watcher fino al riavvio.
-    let mut reader = match wait_for_log(&app, generation, &emulator, &log_path) {
+    let mut reader = match wait_for_log(&app, generation, &emulator_id, &emulator, &log_path) {
         Some(reader) => reader,
         // Watcher riavviato mentre aspettavamo il file: questo thread ha finito.
         None => return,
@@ -348,7 +364,14 @@ fn watch_log(
                         active_status = None;
                         pending_game_id = None;
                         unload_game(&app);
-                        if !refresh_reader(&app, generation, &emulator, &log_path, &mut reader) {
+                        if !refresh_reader(
+                            &app,
+                            generation,
+                            &emulator_id,
+                            &emulator,
+                            &log_path,
+                            &mut reader,
+                        ) {
                             return;
                         }
                     }
@@ -376,7 +399,8 @@ fn watch_log(
                 // --- Stato gioco / totale achievement (formato diverso per emulatore) ---
                 if is_progress_trigger(&kind, &line) {
                     if let Some(game_id) = pending_game_id.take() {
-                        let status = load_game_status(&app, rt, &emulator, &log_path, game_id);
+                        let status =
+                            load_game_status(&app, rt, &emulator_id, &emulator, &log_path, game_id);
 
                         sync_overlay_position(&app, &target);
                         let _ = app.emit(GAME_LOADED_EVENT, status.clone());
@@ -412,6 +436,7 @@ fn watch_log(
                                         eprintln!("Errore recupero achievement: {}", e);
                                         emit_watcher_status(
                                             &app,
+                                            &emulator_id,
                                             &emulator,
                                             &log_path,
                                             "error",
@@ -423,6 +448,7 @@ fn watch_log(
                                 eprintln!("Credenziali RA non impostate, salto il recupero dettagli achievement");
                                 emit_watcher_status(
                                     &app,
+                                    &emulator_id,
                                     &emulator,
                                     &log_path,
                                     "error",
@@ -437,6 +463,7 @@ fn watch_log(
                 eprintln!("Errore di lettura su '{}': {}", log_path, e);
                 emit_watcher_status(
                     &app,
+                    &emulator_id,
                     &emulator,
                     &log_path,
                     "error",
@@ -458,7 +485,14 @@ fn watch_log(
                         active_status = None;
                         pending_game_id = None;
                         unload_game(&app);
-                        if !refresh_reader(&app, generation, &emulator, &log_path, &mut reader) {
+                        if !refresh_reader(
+                            &app,
+                            generation,
+                            &emulator_id,
+                            &emulator,
+                            &log_path,
+                            &mut reader,
+                        ) {
                             return;
                         }
                     }
@@ -499,6 +533,7 @@ pub(crate) fn spawn_watchers(app: &AppHandle) {
             watch_log(
                 handle,
                 generation,
+                emulator.id,
                 emulator.log_path,
                 emulator.name,
                 emulator.target,
