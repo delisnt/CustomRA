@@ -20,6 +20,26 @@ describe("GameStatusToastBody", () => {
     ).toBeInTheDocument();
   });
 
+  it("mostra il completamento del gioco", () => {
+    render(
+      <GameStatusToastBody
+        game_id={4033}
+        game_title="Chrono Trigger"
+        game_icon=""
+        unlocked={40}
+        total={40}
+        completed
+      />,
+    );
+
+    expect(
+      screen.getByText("Chrono Trigger completato!"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Tutti gli obiettivi sbloccati (40/40)"),
+    ).toBeInTheDocument();
+  });
+
   it("non renderizza l'icona se manca", () => {
     const { container } = render(
       <GameStatusToastBody

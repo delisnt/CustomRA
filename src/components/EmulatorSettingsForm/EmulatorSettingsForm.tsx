@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   EmulatorConfig,
   EmulatorConfigJson,
+  EmulatorProbe,
   EMULATOR_PRESETS,
   EmulatorKind,
   WindowTargetKind,
@@ -15,6 +16,10 @@ function EmulatorSettingsForm() {
   const [emulators, setEmulators] = useState<EmulatorConfig[]>([]);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [detecting, setDetecting] = useState(false);
+  const [detectMessage, setDetectMessage] = useState<string | null>(null);
+  const [probing, setProbing] = useState<Record<string, boolean>>({});
+  const [probes, setProbes] = useState<Record<string, EmulatorProbe>>({});
 
   useEffect(() => {
     invoke<EmulatorConfigJson[]>("get_emulators")
@@ -57,18 +62,79 @@ function EmulatorSettingsForm() {
     }
   };
 
+  const clearProbe = (id: string) => {
+    setProbes((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
   const updateEmulator = <K extends keyof EmulatorConfig>(
     id: string,
     key: K,
     value: EmulatorConfig[K],
   ) => {
+    clearProbe(id);
     setEmulators((prev) =>
       prev.map((e) => (e.id === id ? { ...e, [key]: value } : e)),
     );
   };
 
   const removeEmulator = (id: string) => {
+    clearProbe(id);
     setEmulators((prev) => prev.filter((e) => e.id !== id));
+  };
+
+  const handleDetect = async () => {
+    setDetectMessage(null);
+    setDetecting(true);
+    try {
+      const detected = await invoke<EmulatorConfigJson[]>("detect_emulators");
+      const known = new Set(emulators.map((e) => `${e.kind}|${e.logPath}`));
+      const additions = detected
+        .map(emulatorFromJson)
+        .filter((e) => !known.has(`${e.kind}|${e.logPath}`))
+        .map((e) => ({ ...e, id: crypto.randomUUID() }));
+
+      if (additions.length === 0) {
+        setDetectMessage("Nessun nuovo emulatore rilevato.");
+        return;
+      }
+
+      setEmulators((prev) => [...prev, ...additions]);
+      setDetectMessage(`Emulatori aggiunti: ${additions.length}.`);
+    } catch (err) {
+      console.error("Rilevamento emulatori fallito:", err);
+      setDetectMessage("Rilevamento non riuscito.");
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const handleProbe = async (emu: EmulatorConfig) => {
+    setProbing((prev) => ({ ...prev, [emu.id]: true }));
+    clearProbe(emu.id);
+    try {
+      const probe = await invoke<EmulatorProbe>("probe_emulator", {
+        emulator: emulatorToJson(emu),
+      });
+      setProbes((prev) => ({ ...prev, [emu.id]: probe }));
+    } catch (err) {
+      console.error("Prova emulatore fallita:", err);
+      setProbes((prev) => ({
+        ...prev,
+        [emu.id]: {
+          log_path: emu.logPath,
+          log_exists: false,
+          window_found: false,
+          error: String(err),
+        },
+      }));
+    } finally {
+      setProbing((prev) => ({ ...prev, [emu.id]: false }));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -173,15 +239,66 @@ function EmulatorSettingsForm() {
                 <option value="custom">Custom</option>
               </select>
             </label>
-            <button
-              type="button"
-              onClick={() => removeEmulator(emu.id)}
-              className="text-red-600 text-sm self-start"
-            >
-              Rimuovi
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => handleProbe(emu)}
+                disabled={probing[emu.id]}
+                className="bg-slate-200 rounded px-2 py-1 text-sm disabled:opacity-60"
+              >
+                {probing[emu.id] ? "Prova..." : "Prova aggancio"}
+              </button>
+              <button
+                type="button"
+                onClick={() => removeEmulator(emu.id)}
+                className="text-red-600 text-sm"
+              >
+                Rimuovi
+              </button>
+            </div>
+            {probes[emu.id] && (
+              <div className="text-xs flex flex-col gap-0.5 bg-slate-50 rounded p-2">
+                <span
+                  className={
+                    probes[emu.id].log_exists ? "text-green-700" : "text-red-600"
+                  }
+                >
+                  Log: {probes[emu.id].log_exists ? "trovato" : "non trovato"} (
+                  {probes[emu.id].log_path})
+                </span>
+                <span
+                  className={
+                    probes[emu.id].window_found
+                      ? "text-green-700"
+                      : "text-amber-600"
+                  }
+                >
+                  Finestra:{" "}
+                  {probes[emu.id].window_found
+                    ? "trovata"
+                    : "non trovata (emulatore chiuso?)"}
+                </span>
+                {probes[emu.id].error && (
+                  <span className="text-red-600">{probes[emu.id].error}</span>
+                )}
+              </div>
+            )}
           </div>
         ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={handleDetect}
+          disabled={detecting}
+          className="bg-emerald-600 text-white rounded px-3 py-1 text-sm disabled:opacity-60"
+        >
+          {detecting ? "Rilevamento..." : "Rileva automaticamente"}
+        </button>
+        {detectMessage && (
+          <span className="text-xs text-slate-600">{detectMessage}</span>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">

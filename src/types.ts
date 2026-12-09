@@ -29,7 +29,10 @@ export type WatcherStatus = {
 export type GameStatusToastProps = Pick<
   GameStatus,
   "game_id" | "game_title" | "game_icon" | "unlocked" | "total"
->;
+> & {
+  /** true quando il toast segnala il completamento del gioco. */
+  completed?: boolean;
+};
 
 export type EmulatorKind = "retroarch" | "pcsx2" | "dolphin" | "custom";
 
@@ -70,6 +73,15 @@ export function emulatorToJson(emu: EmulatorConfig): EmulatorConfigJson {
   const { targetKind, targetValue, ...rest } = emu;
   return { ...rest, [targetKind]: targetValue } as EmulatorConfigJson;
 }
+
+/** Esito di "Prova aggancio": log leggibile e finestra trovata. */
+export type EmulatorProbe = {
+  log_path: string;
+  log_exists: boolean;
+  window_found: boolean;
+  /** Solo lato frontend: errore dell'invoke. */
+  error?: string;
+};
 
 export const EMULATOR_PRESETS: Pick<
   EmulatorConfig,
@@ -138,7 +150,8 @@ export const DEFAULT_TOAST_SETTINGS: ToastSettings = {
 
 export type ToastItem =
   | { kind: "achievement"; toastId: string; data: Achievement }
-  | { kind: "game-status"; toastId: string; data: GameStatus };
+  | { kind: "game-status"; toastId: string; data: GameStatus }
+  | { kind: "game-completed"; toastId: string; data: GameStatus };
 
 export type Achievements = {
   queue: ToastItem[];

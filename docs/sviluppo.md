@@ -37,8 +37,9 @@ npm run lint      # ESLint
 ```
 
 Coprono `clampToastSettings`, `checkTrophy`, la coda dello store, il render dei
-toast, la Dashboard (anche due emulatori con lo stesso log) e il form delle
-credenziali (rimozione con conferma).
+toast, la Dashboard (anche due emulatori con lo stesso log), il form delle
+credenziali (rimozione con conferma), il rilevamento/prova degli emulatori e il
+toast di gioco completato.
 
 **Backend**:
 
@@ -48,9 +49,9 @@ cargo test
 ```
 
 Coprono parsing dei log, lettura di righe non UTF-8/incomplete, deduplica degli
-sblocchi, riconoscimento trigger e chiusura gioco, contatore obiettivi,
-bersaglio in primo piano ed espansione delle variabili d'ambiente (vedi
-[backend.md](backend.md#test)).
+sblocchi, riconoscimento trigger e chiusura gioco, contatore e completamento
+del gioco, rilevamento emulatori, bersaglio in primo piano ed espansione delle
+variabili d'ambiente (vedi [backend.md](backend.md#test)).
 
 **CI**: `.github/workflows/ci.yml` esegue su ogni push/PR `npm ci`,
 `npm run lint`, `typecheck`, `npm test`, `npm run build` su Ubuntu e
@@ -86,7 +87,7 @@ installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 | Sintomo | Probabile causa / rimedio |
 |---|---|
 | `tauri dev` non parte | porta 1420 occupata (Vite è in `strictPort`) |
-| Nessun toast | percorso log sbagliato o emulatore senza achievement attivi; il watcher aspetta in silenzio un file che non esiste |
+| Nessun toast | percorso log sbagliato o emulatore senza achievement attivi; usa **Prova aggancio** in Impostazioni → Emulatori per capire se log e finestra sono corretti |
 | Toast del gioco ma non dello sblocco | credenziali RA mancanti o errate; gli errori finiscono su stderr (terminal `tauri dev`) |
 | "API key salvata non decifrabile" | `credentials.json` copiato da un altro utente/macchina: re-inserisci la chiave |
 | Toast fuori posizione | l'overlay si riallinea ogni secondo mentre un gioco è attivo; se l'emulatore è stato spostato tra un riallineamento e l'altro attendi un istante |

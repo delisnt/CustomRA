@@ -55,7 +55,7 @@ Dashboard
     ├── CredentialsForm      username + API key
     ├── ToastSettingsForm     aspetto dei toast
     │   └── ToastPreview      anteprima statica dei toast
-    ├── EmulatorSettingsForm percorso log, bersaglio (titolo/processo), tipo
+    ├── EmulatorSettingsForm percorso log, bersaglio, rilevamento automatico, prova aggancio
     ├── StartupSettings       avvio automatico con Windows
     └── LogSettings           apre la cartella dei log
 
@@ -112,6 +112,7 @@ Dashboard lo legge con `get_achievement_history`.
 |---|---|---|
 | `useAchievement` | Overlay | ascolta `achievement-sent` e accoda il toast |
 | `useGameStatus` | Overlay | ascolta `game-loaded` e accoda il toast |
+| `useGameCompleted` | Overlay | ascolta `game-completed` e accoda un toast "gioco completato" |
 | `useToastSettingsSync` | Overlay | carica `toastSettings` da `settings.json` all'avvio e ascolta `toast-settings-updated` |
 | `useToastAutoDismiss` | Overlay | un solo timer legato al toast in testa: dopo `durationMs` fa `pop()` |
 
@@ -179,7 +180,8 @@ La sezione dashboard mostra:
   quindi due emulatori possono condividere lo stesso log);
 - **Achievement recenti** — legge `get_achievement_history` al montaggio e
   ascolta `achievement-sent` per aggiungere i nuovi in cima (max 20, badge,
-  titolo, descrizione e punti).
+  titolo, descrizione e punti). Lo storico è persistito in `history.json`,
+  quindi resta anche dopo un riavvio.
 
 I pulsanti di simulazione (`simulate_achievement` / `simulate_game_status`)
 sono dentro un `details` "Strumenti di sviluppo" visibile solo con
@@ -209,3 +211,11 @@ il sistema operativo. L'app parte ridotta nella tray.
 `LogSettings` (sezione "Diagnostica") ha il pulsante **Apri cartella log**, che
 invoca `open_log_folder` e apre Esplora risorse sul file di log del backend.
 Serve a leggere gli errori in produzione, dove stderr non è visibile.
+
+## Emulatori
+
+`EmulatorSettingsForm` ha **Rileva automaticamente**, che invoca
+`detect_emulators` e aggiunge RetroArch, PCSX2 e Dolphin solo se il loro log
+esiste davvero nei percorsi comuni. Per ogni emulatore **Prova aggancio**
+invoca `probe_emulator` e mostra se il log è leggibile e se la finestra o il
+processo sono agganciabili in quel momento.

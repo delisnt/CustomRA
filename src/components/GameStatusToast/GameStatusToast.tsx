@@ -42,6 +42,7 @@ function GameStatusToast(props: GameStatusToastProps) {
         game_icon={props.game_icon}
         unlocked={props.unlocked}
         total={props.total}
+        completed={props.completed}
       />
     </AchievementToastContainer>
   );

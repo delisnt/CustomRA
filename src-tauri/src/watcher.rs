@@ -33,6 +33,8 @@ const GAME_LOADED_EVENT: &str = "game-loaded";
 const GAME_PROGRESS_EVENT: &str = "game-progress-updated";
 /// Gioco chiuso: la Dashboard torna a "Nessun gioco rilevato".
 const GAME_UNLOADED_EVENT: &str = "game-unloaded";
+/// Ultimo obiettivo sbloccato: l'Overlay mostra un toast di completamento.
+const GAME_COMPLETED_EVENT: &str = "game-completed";
 
 /// Quanti id di achievement ricordare per non duplicare i toast quando il log
 /// viene riletto (rotazione, troncamento o errore di lettura).
@@ -282,10 +284,17 @@ fn load_game_status(
 /// Il log e' la fonte autorevole dello sblocco: incrementiamo il contatore
 /// senza superare il totale noto. Con totale 0 (credenziali mancanti o API
 /// fallita) lo lasciamo invariato, per non mostrare un progresso inventato.
-fn increment_unlocked(status: &mut GameStatus) {
+fn increment_unlocked(status: &mut GameStatus) -> bool {
     if status.total > 0 && status.unlocked < status.total {
         status.unlocked += 1;
+        true
+    } else {
+        false
     }
+}
+
+fn is_game_completed(status: &GameStatus) -> bool {
+    status.total > 0 && status.unlocked >= status.total
 }
 
 /// Vero se l'id e' gia' stato gestito: evita toast e incrementi doppi quando
@@ -421,8 +430,12 @@ fn watch_log(
                             // subito il contatore, anche se la chiamata API per i
                             // dettagli dovesse fallire.
                             if let Some(status) = active_status.as_mut() {
-                                increment_unlocked(status);
+                                let incremented = increment_unlocked(status);
                                 let _ = app.emit(GAME_PROGRESS_EVENT, status.clone());
+                                // Ultimo obiettivo: il gioco è completato.
+                                if incremented && is_game_completed(status) {
+                                    let _ = app.emit(GAME_COMPLETED_EVENT, status.clone());
+                                }
                             }
 
                             let (api_key, username) = current_credentials(&app);
@@ -626,22 +639,29 @@ mod tests {
     #[test]
     fn incrementa_gli_obiettivi_sbloccati() {
         let mut status = game_status(2, 10);
-        increment_unlocked(&mut status);
+        assert!(increment_unlocked(&mut status));
         assert_eq!(status.unlocked, 3);
     }
 
     #[test]
     fn non_supera_il_totale_degli_obiettivi() {
         let mut status = game_status(10, 10);
-        increment_unlocked(&mut status);
+        assert!(!increment_unlocked(&mut status));
         assert_eq!(status.unlocked, 10);
     }
 
     #[test]
     fn non_incrementa_senza_totale_noto() {
         let mut status = game_status(0, 0);
-        increment_unlocked(&mut status);
+        assert!(!increment_unlocked(&mut status));
         assert_eq!(status.unlocked, 0);
+    }
+
+    #[test]
+    fn riconosce_il_gioco_completato() {
+        assert!(is_game_completed(&game_status(10, 10)));
+        assert!(!is_game_completed(&game_status(9, 10)));
+        assert!(!is_game_completed(&game_status(0, 0)));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use crate::retroachievements::verify_credentials as verify_ra_credentials;
 use crate::secret;
 use crate::state::{
     remember_achievement, Achievement, AppState, EmulatorConfig, GameStatus, WatcherStatus,
-    API_KEY_ENC, CREDENTIALS_STORE, LEGACY_API_KEY, USERNAME_KEY,
+    WindowTarget, API_KEY_ENC, CREDENTIALS_STORE, LEGACY_API_KEY, USERNAME_KEY,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -119,6 +119,39 @@ pub fn save_emulators(app: AppHandle, emulators: Vec<EmulatorConfig>) -> Result<
 #[tauri::command]
 pub fn get_emulators(app: AppHandle) -> Result<Vec<EmulatorConfig>, String> {
     config::load_emulators(&app)
+}
+
+/// Cerca gli emulatori installati nei percorsi più comuni.
+#[tauri::command]
+pub fn detect_emulators() -> Vec<EmulatorConfig> {
+    config::detect_emulators()
+}
+
+#[derive(Serialize)]
+pub struct EmulatorProbe {
+    pub log_path: String,
+    pub log_exists: bool,
+    pub window_found: bool,
+}
+
+/// Verifica se il log è leggibile e se la finestra dell'emulatore è agganciabile.
+#[tauri::command]
+pub fn probe_emulator(emulator: EmulatorConfig) -> EmulatorProbe {
+    let log_path = config::expand_env_vars(&emulator.log_path);
+    let log_exists =
+        std::path::Path::new(&log_path).is_file() && std::fs::File::open(&log_path).is_ok();
+    let window_found = match &emulator.target {
+        WindowTarget::WindowTitle(title) => crate::win32::get_emulator_client_rect(title).is_some(),
+        WindowTarget::ProcessName(process) => {
+            crate::win32::get_client_rect_by_process(process).is_some()
+        }
+    };
+
+    EmulatorProbe {
+        log_path,
+        log_exists,
+        window_found,
+    }
 }
 
 /// Ultimo stato noto di ogni watcher: la Dashboard lo usa al montaggio, perché

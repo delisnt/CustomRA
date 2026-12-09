@@ -84,6 +84,7 @@ Eventi Tauri usati:
 | `game-loaded` | watcher / `simulate_game_status` | Dashboard e Overlay |
 | `game-progress-updated` | watcher (dopo ogni sblocco) | Dashboard (aggiorna il contatore senza toast) |
 | `game-unloaded` | watcher (chiusura gioco o log sparito) | Dashboard (torna a "Nessun gioco rilevato") |
+| `game-completed` | watcher (ultimo obiettivo sbloccato) | Overlay (toast di completamento) |
 | `achievement-sent` | watcher / `simulate_achievement` | Overlay |
 | `watcher-status` | watcher | Dashboard (stato/errori degli emulatori) |
 | `toast-settings-updated` | `saveToastSettings()` (frontend) | Overlay |
@@ -140,11 +141,12 @@ Nella cartella dati dell'app gestita da Tauri
 | `credentials.json` | backend | API key cifrata DPAPI (`api_key_enc`) + `username` |
 | `emulators.json` | backend | lista degli `EmulatorConfig` |
 | `settings.json` | frontend | `toastSettings` (stile, posizione, dimensioni...) |
+| `history.json` | backend | ultimi 20 achievement sbloccati, così la Dashboard li mostra anche dopo un riavvio |
 | `logs\customra.log` | backend | log diagnostico; su Windows sta in `%LOCALAPPDATA%\com.danie.customRA\logs\` e viene ruotato in `.1` oltre 5 MB |
 
-Inoltre il backend tiene in memoria (`AppState`) l'ultimo stato dei watcher e
-gli ultimi 20 achievement sbloccati. Non vengono scritti su disco: si perdono
-alla chiusura dell'app.
+Inoltre il backend tiene in memoria (`AppState`) l'ultimo stato dei watcher.
+Gli ultimi 20 achievement, invece, vengono salvati in `history.json` e
+ricaricati all'avvio.
 
 ## Limiti noti
 

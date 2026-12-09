@@ -1,11 +1,16 @@
+use crate::logging::log_line;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
+use tauri_plugin_store::StoreExt;
 
-/// Quanti achievement restano nello storico in memoria.
-const HISTORY_LIMIT: usize = 20;
+/// Quanti achievement restano nello storico.
+pub(crate) const HISTORY_LIMIT: usize = 20;
+/// File in cui viene salvato lo storico degli achievement.
+pub(crate) const HISTORY_STORE: &str = "history.json";
+pub(crate) const HISTORY_KEY: &str = "achievements";
 
 /// File in cui vivono le credenziali (API key cifrata + username).
 pub(crate) const CREDENTIALS_STORE: &str = "credentials.json";
@@ -141,10 +146,22 @@ pub(crate) fn current_credentials(app: &AppHandle) -> (String, String) {
     (api_key, username)
 }
 
-/// Aggiunge un achievement allo storico in memoria, tenendo solo i piu' recenti.
+/// Aggiunge un achievement allo storico, tenendo solo i piu' recenti, e lo
+/// salva su disco: la Dashboard mostra gli ultimi achievement anche dopo un
+/// riavvio dell'app.
 pub(crate) fn remember_achievement(app: &AppHandle, achievement: &Achievement) {
     let state = app.state::<AppState>();
     let mut history = state.history.lock().unwrap();
     history.push_front(achievement.clone());
     history.truncate(HISTORY_LIMIT);
+
+    if let Ok(store) = app.store(HISTORY_STORE) {
+        store.set(
+            HISTORY_KEY,
+            serde_json::json!(history.iter().collect::<Vec<_>>()),
+        );
+        if let Err(e) = store.save() {
+            log_line!("Salvataggio storico achievement fallito: {}", e);
+        }
+    }
 }

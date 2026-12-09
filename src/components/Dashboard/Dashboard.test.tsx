@@ -52,7 +52,7 @@ describe("Dashboard", () => {
       await screen.findByText("Nessun gioco rilevato"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Nessun achievement sbloccato in questa sessione."),
+      screen.getByText("Nessun achievement registrato."),
     ).toBeInTheDocument();
   });
 

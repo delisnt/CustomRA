@@ -43,8 +43,9 @@ pub struct AppState {
 - `watcher_statuses`: ultimo stato noto per `id` dell'emulatore, letto dalla
   Dashboard. La chiave è l'id e non `log_path`: due emulatori possono puntare
   allo stesso file di log.
-- `history`: ultimi 20 achievement sbloccati nella sessione (dal più recente),
-  alimentato da `remember_achievement`.
+- `history`: ultimi 20 achievement sbloccati (dal più recente), alimentato da
+  `remember_achievement` e persistito in `history.json`, così sopravvive al
+  riavvio dell'app.
 
 ## Comandi Tauri
 
@@ -58,6 +59,8 @@ Registrati in `invoke_handler`:
 | `verify_credentials` | `apiKey: string \| null`, `username: string` | `()` | Chiama `API_GetUserProfile` e conferma la coppia username/API key. Se `apiKey` è vuota usa quella salvata. |
 | `save_emulators` | `emulators: EmulatorConfig[]` | `()` | Espande le variabili d'ambiente, salva in `emulators.json` e riavvia i watcher. |
 | `get_emulators` | — | `EmulatorConfig[]` | Legge la configurazione e espande i percorsi. |
+| `detect_emulators` | — | `EmulatorConfig[]` | Cerca RetroArch, PCSX2 e Dolphin nei percorsi più comuni e restituisce solo quelli con un log esistente. |
+| `probe_emulator` | `emulator: EmulatorConfig` | `EmulatorProbe { log_path, log_exists, window_found }` | Verifica che il log sia leggibile e che la finestra/processo sia agganciabile. |
 | `get_watcher_statuses` | — | `WatcherStatus[]` | Ultimo stato noto di ogni watcher, per la Dashboard al montaggio. |
 | `get_achievement_history` | — | `Achievement[]` | Storico in memoria degli achievement sbloccati (max 20, dal più recente). |
 | `open_log_folder` | — | `()` | Apre Esplora risorse sulla cartella del log, selezionando il file. |
@@ -135,8 +138,10 @@ Quando il trigger di progresso scatta con un `pending_game_id`, il backend:
 Quando una riga contiene `Awarding achievement`, il backend estrae l'id,
 incrementa `active_status.unlocked` (senza superare il totale) ed emette
 `game-progress-updated`, così il contatore della Dashboard resta aggiornato
-senza mostrare un toast. Poi sincronizza l'overlay e, se ci sono credenziali,
-chiama `get_achievement` ed emette `achievement-sent`.
+senza mostrare un toast. Se l'incremento porta `unlocked` al totale emette
+anche `game-completed`, che l'Overlay trasforma in un toast di completamento.
+Poi sincronizza l'overlay e, se ci sono credenziali, chiama `get_achievement`
+ed emette `achievement-sent`.
 
 Senza credenziali non si chiama l'API: si emette comunque il gioco corrente con
 titolo di ripiego `Game <id>` e progresso `0/0`, e si logga un avviso su stderr.
@@ -178,7 +183,8 @@ finisce su stderr e la chiave va re-inserita.
 ## API RetroAchievements
 
 Client HTTP condiviso (`OnceLock`) con timeout di 10 s e user agent
-`customRA/<versione>`.
+`customRA/<versione>`. `throttle()` serializza le richieste con almeno 1
+secondo tra una e l'altra, come chiede RetroAchievements.
 
 | Endpoint | Usato per | URL |
 |---|---|---|
@@ -234,6 +240,8 @@ I test stanno accanto al codice che coprono: `#[cfg(test)] mod tests` in
 - `read_next_line` (righe non UTF-8, righe incomplete);
 - `already_awarded` (deduplica degli sblocchi);
 - `increment_unlocked` (contatore senza superare il totale);
+- `is_game_completed` (completamento al raggiungimento del totale);
+- `first_existing_log` (rilevamento solo di file esistenti);
 - `window_matches_target` (titolo o processo in primo piano).
 
 Si lanciano con `cargo test` dentro `src-tauri/`. API e overlay non hanno test.

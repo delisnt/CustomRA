@@ -224,7 +224,7 @@ function Dashboard() {
               <h2 className="font-semibold text-lg">Achievement recenti</h2>
               {history.length === 0 ? (
                 <span className="text-sm text-slate-600">
-                  Nessun achievement sbloccato in questa sessione.
+                  Nessun achievement registrato.
                 </span>
               ) : (
                 history.map((achievement) => (

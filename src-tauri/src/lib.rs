@@ -11,7 +11,10 @@ mod win32;
 
 use crate::logging::log_line;
 use crate::overlay::OVERLAY_WINDOW;
-use crate::state::{AppState, API_KEY_ENC, CREDENTIALS_STORE, LEGACY_API_KEY, USERNAME_KEY};
+use crate::state::{
+    Achievement, AppState, API_KEY_ENC, CREDENTIALS_STORE, HISTORY_KEY, HISTORY_LIMIT,
+    HISTORY_STORE, LEGACY_API_KEY, USERNAME_KEY,
+};
 use crate::watcher::spawn_watchers;
 use tauri::Manager;
 use tauri_plugin_store::StoreExt;
@@ -43,6 +46,8 @@ pub fn run() {
             commands::get_credentials,
             commands::save_emulators,
             commands::get_emulators,
+            commands::detect_emulators,
+            commands::probe_emulator,
             commands::get_watcher_statuses,
             commands::get_achievement_history,
             commands::open_log_folder
@@ -67,6 +72,22 @@ pub fn run() {
                     }
                 }
                 Err(e) => eprintln!("Cartella log non disponibile: {}", e),
+            }
+
+            // Storico achievement persistente: se il file non si legge si
+            // riparte da uno storico vuoto.
+            if let Ok(store) = app.store(HISTORY_STORE) {
+                if let Some(value) = store.get(HISTORY_KEY) {
+                    match serde_json::from_value::<Vec<Achievement>>(value) {
+                        Ok(items) => {
+                            let state = app.state::<AppState>();
+                            let mut history = state.history.lock().unwrap();
+                            history.clear();
+                            history.extend(items.into_iter().take(HISTORY_LIMIT));
+                        }
+                        Err(e) => log_line!("Storico achievement non leggibile: {}", e),
+                    }
+                }
             }
 
             let store = app.store(CREDENTIALS_STORE)?;

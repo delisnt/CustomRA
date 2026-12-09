@@ -5,6 +5,7 @@ function PS5GameStatusStyle({
   game_icon,
   unlocked,
   total,
+  completed,
 }: GameStatusToastProps) {
   return (
     <div className="flex items-center bg-white rounded-xl shadow-xl overflow-hidden w-full h-full border border-slate-200">
@@ -19,13 +20,15 @@ function PS5GameStatusStyle({
       )}
       <div className="flex flex-col justify-center py-2 pr-4 min-w-0">
         <span className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">
-          Progresso gioco
+          {completed ? "Gioco completato" : "Progresso gioco"}
         </span>
         <span className="text-slate-900 text-sm font-bold truncate">
           {game_title}
         </span>
         <span className="text-[11px] text-slate-500">
-          {unlocked}/{total} trofei
+          {completed
+            ? "Tutti gli obiettivi sbloccati"
+            : `${unlocked}/${total} trofei`}
         </span>
       </div>
     </div>
