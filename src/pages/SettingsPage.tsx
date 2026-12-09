@@ -1,6 +1,7 @@
 import ToastSettingsForm from "../components/ToastSettingsForm/ToastSettingsForm";
 import EmulatorSettingsForm from "../components/EmulatorSettingsForm/EmulatorSettingsForm";
 import CredentialsForm from "../components/CredentialsForm/CredentialsForm";
+import StartupSettings from "../components/StartupSettings/StartupSettings";
 
 function SettingsPage() {
   return (
@@ -18,6 +19,10 @@ function SettingsPage() {
       <section>
         <h2 className="font-bold text-2xl mb-3">Emulatori</h2>
         <EmulatorSettingsForm />
+      </section>
+      <section>
+        <h2 className="font-bold text-2xl mb-3">Avvio</h2>
+        <StartupSettings />
       </section>
     </div>
   );

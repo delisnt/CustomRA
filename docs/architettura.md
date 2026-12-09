@@ -38,6 +38,11 @@ L'app è a **istanza singola**: `tauri-plugin-single-instance` è registrato com
 primo plugin, quindi una seconda apertura non crea altri watcher/overlay, ma
 riporta in primo piano la finestra `main` e termina.
 
+L'icona nella **tray** offre "Mostra customRA" e "Esci". Chiudere la finestra
+principale la nasconde soltanto: l'app resta in background a seguire i log.
+L'avvio con Windows si attiva da **Impostazioni → Avvio**
+(`tauri-plugin-autostart`).
+
 L'overlay viene **posizionato e mostrato** dal backend quando serve: il watcher
 trova la finestra dell'emulatore (per titolo o per nome processo), ne legge la
 client area e fa `set_position` + `set_size` + `show` sulla finestra overlay.
@@ -128,5 +133,6 @@ alla chiusura dell'app.
 
 Cose che il codice fa oggi e che chi lo tocca deve sapere:
 
-- **Nessun autostart, tray o updater**: l'app va avviata a mano e non si
-  aggiorna da sola.
+- **Nessun updater**: l'app non si aggiorna da sola. Serve una chiave di firma
+  e un endpoint di release configurati (`tauri-plugin-updater`), quindi è un
+  passo separato dalla build.

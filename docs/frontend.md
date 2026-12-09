@@ -53,8 +53,9 @@ Dashboard
 ├── sezione dashboard        gioco corrente + pulsanti di simulazione
 └── SettingsPage
     ├── CredentialsForm      username + API key
-    ├── ToastSettingsForm    aspetto dei toast
-    │   └── ToastPreview     anteprima statica dei toast
+    ├── ToastSettingsForm     aspetto dei toast
+    │   └── ToastPreview      anteprima statica dei toast
+    ├── StartupSettings       avvio automatico con Windows
     └── EmulatorSettingsForm percorso log, bersaglio (titolo/processo), tipo
 
 Overlay
@@ -188,3 +189,9 @@ credenziali** che invoca `verify_credentials`: il backend interroga
 `API_GetUserProfile` e risponde `Ok` oppure con un messaggio d'errore che il
 form mostra sotto i campi. Se il campo API key è vuoto la verifica usa la
 chiave già salvata.
+
+## Avvio
+
+`StartupSettings` (sezione "Avvio" delle Impostazioni) usa
+`@tauri-apps/plugin-autostart` per leggere e cambiare l'avvio automatico con
+il sistema operativo. L'app parte ridotta nella tray.

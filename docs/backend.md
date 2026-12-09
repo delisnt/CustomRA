@@ -15,6 +15,7 @@ src/
 ├── secret.rs               cifratura DPAPI dei segreti
 ├── win32.rs                aggancio finestre (EnumWindows, client rect)
 ├── overlay.rs              posizione e visibilità della finestra overlay
+├── tray.rs                 icona tray e menu Mostra/Esci
 ├── watcher.rs              thread dei log, parsing righe, emissione eventi
 └── retroachievements.rs    client HTTP + API RetroAchievements
 ```
@@ -189,7 +190,8 @@ il toast mostrerebbe un'immagine rotta.
    delle versioni precedenti.
 3. Carica username e chiave in `AppState`.
 4. Configura l'overlay (click-through, fuori dalla taskbar).
-5. Avvia i watcher.
+5. Crea l'icona nella tray e il menu Mostra/Esci.
+6. Avvia i watcher.
 
 Una configurazione illeggibile non blocca l'avvio: si riparte dai default.
 

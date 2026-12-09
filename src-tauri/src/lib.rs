@@ -4,6 +4,7 @@ mod overlay;
 mod retroachievements;
 mod secret;
 mod state;
+mod tray;
 mod watcher;
 mod win32;
 
@@ -26,6 +27,10 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             commands::simulate_achievement,
@@ -38,6 +43,17 @@ pub fn run() {
             commands::get_watcher_statuses,
             commands::get_achievement_history
         ])
+        // Chiudere la finestra la nasconde soltanto: l'app resta nella tray e
+        // continua a seguire i log. Per uscire c'è la voce "Esci".
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .setup(|app| {
             let store = app.store(CREDENTIALS_STORE)?;
             let state = app.state::<AppState>();
@@ -93,6 +109,8 @@ pub fn run() {
                 let _ = overlay.set_ignore_cursor_events(true);
                 let _ = overlay.set_skip_taskbar(true);
             }
+
+            tray::setup_tray(app.handle())?;
 
             // Config non leggibile non deve impedire l'avvio: si riparte dai default.
             spawn_watchers(app.handle());
