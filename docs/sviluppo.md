@@ -72,7 +72,7 @@ e/o NSIS, dato `"targets": "all"`).
 | "API key salvata non decifrabile" | `credentials.json` copiato da un altro utente/macchina: re-inserisci la chiave |
 | Toast fuori posizione | la posizione dell'overlay è sincronizzata solo al trigger; riavvia il gioco o l'app |
 | `cargo test` non compila | stai compilando fuori da Windows: il codice usa `winapi` e `crypt32` |
-| Due overlay | l'app è aperta due volte (non c'è ancora single-instance) |
+| Due overlay | non dovrebbe più accadere: l'app è a istanza singola e la seconda apertura porta in primo piano la prima |
 
 I log del backend sono su stderr (`eprintln!`): in sviluppo si vedono nel
 terminale di `tauri dev`.

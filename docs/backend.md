@@ -179,6 +179,8 @@ il toast mostrerebbe un'immagine rotta.
 
 ## Avvio (`setup`)
 
+0. Registra `tauri-plugin-single-instance` per primo: una seconda istanza porta
+   in primo piano la finestra `main` invece di duplicare watcher e overlay.
 1. Legge `credentials.json`.
 2. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
    delle versioni precedenti.

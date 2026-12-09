@@ -34,6 +34,10 @@ Definite in `src-tauri/tauri.conf.json`:
 All'avvio, in `setup()` (`src-tauri/src/lib.rs`), all'overlay vengono applicati
 `set_ignore_cursor_events(true)` e `set_skip_taskbar(true)`.
 
+L'app è a **istanza singola**: `tauri-plugin-single-instance` è registrato come
+primo plugin, quindi una seconda apertura non crea altri watcher/overlay, ma
+riporta in primo piano la finestra `main` e termina.
+
 L'overlay viene **posizionato e mostrato** dal backend quando serve: il watcher
 trova la finestra dell'emulatore (per titolo o per nome processo), ne legge la
 client area e fa `set_position` + `set_size` + `show` sulla finestra overlay.
@@ -124,7 +128,5 @@ alla chiusura dell'app.
 
 Cose che il codice fa oggi e che chi lo tocca deve sapere:
 
-- **Nessun `single-instance`**: due istanze dell'app significano due watcher e
-  due overlay (toast duplicati).
 - **Nessun test frontend e nessuna CI**: i test coprono solo il Rust
   (`cargo test`).
