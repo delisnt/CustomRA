@@ -13,14 +13,13 @@ type StoreState = Achievements & {
 
 export const useStore = create<StoreState>()((set) => ({
   queue: [],
-  history: [],
   settings: DEFAULT_TOAST_SETTINGS,
   add: (data: ToastItem) => set((state) => ({ queue: [...state.queue, data] })),
   pop: () =>
-    set((state) => {
-      if (state.queue.length === 0) return state;
-      const [next, ...rest] = state.queue;
-      return { queue: rest, history: [...state.history, next] };
-    }),
+    set((state) =>
+      state.queue.length === 0
+        ? state
+        : { queue: state.queue.slice(1) },
+    ),
   setSettings: (settings) => set({ settings }),
 }));

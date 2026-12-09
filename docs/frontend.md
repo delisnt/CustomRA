@@ -93,13 +93,16 @@ anteprime statiche.
 ```ts
 {
   queue: ToastItem[];      // toast da mostrare, in ordine
-  history: ToastItem[];    // toast già mostrati
   settings: ToastSettings; // aspetto corrente
   add(item);               // accoda
-  pop();                   // sposta il primo in history
+  pop();                   // rimuove il toast in testa
   setSettings(settings);
 }
 ```
+
+Lo store della finestra overlay non è condiviso con la dashboard (sono due
+webview distinti): lo storico degli achievement vive nel backend e la
+Dashboard lo legge con `get_achievement_history`.
 
 ## Hook
 
@@ -162,20 +165,21 @@ Lo stile Xbox 360 non usa il trofeo: mostra i punti come `NG`.
 
 ## Dashboard
 
-La sezione dashboard mostra il gioco corrente (titolo e icona ricevuti da
-`game-loaded`), lo stato degli emulatori e tre controlli:
+La sezione dashboard mostra:
 
+- **Gioco corrente** — titolo, icona e progresso (`unlocked/total`) ricevuti da
+  `game-loaded`, oppure "Nessun gioco rilevato";
 - **Banner credenziali** — se `get_credentials` risponde `has_api_key: false`
   compare un avviso che porta a Settings;
 - **Stato emulatori** — ascolta `watcher-status` e mostra un pallino
   verde/giallo/rosso con nome e messaggio per ogni log;
-- **Enable Tracking** — checkbox solo locale, non collegata al backend;
-- **Simulate Cheevo Pop** — invoca `simulate_achievement` con il primo mock di
-  `src/mocks.ts`;
-- **Simulate Game Status** — invoca `simulate_game_status` con un `GameStatus`
-  finto.
+- **Achievement recenti** — legge `get_achievement_history` al montaggio e
+  ascolta `achievement-sent` per aggiungere i nuovi in cima (max 20, badge,
+  titolo, descrizione e punti).
 
-È ancora uno strumento di sviluppo, non la dashboard definitiva.
+I pulsanti di simulazione (`simulate_achievement` / `simulate_game_status`)
+sono dentro un `details` "Strumenti di sviluppo" visibile solo con
+`import.meta.env.DEV`: non compaiono nella build di produzione.
 
 ## Credenziali
 

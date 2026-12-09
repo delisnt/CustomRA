@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { achievements } from "../../mocks";
-import { GameStatus, WatcherStatus } from "../../types";
+import { Achievement, GameStatus, WatcherStatus } from "../../types";
 import Sidebar from "../Sidebar/Sidebar";
 import SettingsPage from "../../pages/SettingsPage";
 
@@ -17,11 +17,33 @@ const STATUS_DOT: Record<WatcherStatus["kind"], string> = {
   error: "bg-red-600",
 };
 
+const HISTORY_LIMIT = 20;
+
+function HistoryRow({ achievement }: { achievement: Achievement }) {
+  return (
+    <div className="flex items-center gap-3 bg-slate-300 rounded px-3 py-2">
+      {achievement.badge && (
+        <img
+          src={achievement.badge}
+          alt=""
+          className="w-9 h-9 rounded shrink-0"
+        />
+      )}
+      <div className="flex flex-col min-w-0 flex-1">
+        <span className="text-sm font-semibold truncate">
+          {achievement.title}
+        </span>
+        <span className="text-xs truncate">{achievement.description}</span>
+      </div>
+      <span className="text-xs font-bold shrink-0">{achievement.points}</span>
+    </div>
+  );
+}
+
 function Dashboard() {
   const [activeSection, setActiveSection] = useState<string>("dashboard");
-  const [gameShown, setGameShown] = useState<string>("");
-  const [gameIcon, setGameIcon] = useState<string>("");
-  const [enableTracking, setEnableTracking] = useState<boolean>(false);
+  const [game, setGame] = useState<GameStatus | null>(null);
+  const [history, setHistory] = useState<Achievement[]>([]);
   const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
   const [watchStatuses, setWatchStatuses] = useState<
     Record<string, WatcherStatus>
@@ -29,8 +51,7 @@ function Dashboard() {
 
   useEffect(() => {
     const unlistenPromise = listen<GameStatus>("game-loaded", (event) => {
-      setGameShown(event.payload.game_title);
-      setGameIcon(event.payload.game_icon);
+      setGame(event.payload);
     });
     return () => {
       unlistenPromise.then((f) => f());
@@ -70,6 +91,26 @@ function Dashboard() {
     };
   }, []);
 
+  // Storico degli achievement: vive nel backend, così è condiviso tra le
+  // finestre e sopravvive all'apertura della dashboard.
+  useEffect(() => {
+    invoke<Achievement[]>("get_achievement_history")
+      .then(setHistory)
+      .catch((err) =>
+        console.error("Lettura storico achievement fallita:", err),
+      );
+
+    const unlistenPromise = listen<Achievement>(
+      "achievement-sent",
+      (event) => {
+        setHistory((prev) => [event.payload, ...prev].slice(0, HISTORY_LIMIT));
+      },
+    );
+    return () => {
+      unlistenPromise.then((f) => f());
+    };
+  }, []);
+
   // Rilegge lo stato delle credenziali ogni volta che si torna alla dashboard,
   // così dopo un salvataggio in Settings il banner si aggiorna.
   useEffect(() => {
@@ -79,8 +120,10 @@ function Dashboard() {
       .catch((err) => console.error("Lettura credenziali fallita:", err));
   }, [activeSection]);
 
-  const simCheevo = () =>
-    invoke("simulate_achievement", { cheevo: achievements[0] });
+  const simulateAchievement = () =>
+    invoke("simulate_achievement", { cheevo: achievements[0] }).catch((err) =>
+      console.error("Simulazione achievement fallita:", err),
+    );
 
   const mockStatus = {
     game_id: 4033,
@@ -90,9 +133,9 @@ function Dashboard() {
     total: 36,
   };
 
-  const simGameStatus = () =>
+  const simulateGameStatus = () =>
     invoke("simulate_game_status", { status: mockStatus }).catch((err) =>
-      console.error("invoke fallita:", err),
+      console.error("Simulazione stato gioco fallita:", err),
     );
 
   const statusList = Object.values(watchStatuses);
@@ -101,23 +144,31 @@ function Dashboard() {
     <main className="bg-slate-400 min-h-screen flex">
       <Sidebar active={activeSection} onSelect={setActiveSection} />
 
-      <div className="flex-1 flex flex-col items-center justify-center gap-5 p-6">
+      <div className="flex-1 flex flex-col items-center justify-start gap-5 p-6">
         {activeSection === "dashboard" && (
           <>
             <span className="font-bold text-4xl">
               Custom Retro Achievements
             </span>
-            <section className="flex items-center gap-3">
-              {gameIcon && (
+
+            <section className="flex items-center gap-3 bg-slate-300 rounded-lg px-4 py-3 w-full max-w-lg">
+              {game?.game_icon && (
                 <img
-                  src={gameIcon}
-                  alt={gameShown}
+                  src={game.game_icon}
+                  alt={game.game_title}
                   className="w-12 h-12 rounded"
                 />
               )}
-              <span className="font-extrabold text-xl">
-                {gameShown || "No Game Found"}
-              </span>
+              <div className="flex flex-col min-w-0">
+                <span className="font-extrabold text-xl truncate">
+                  {game ? game.game_title : "Nessun gioco rilevato"}
+                </span>
+                {game && game.total > 0 && (
+                  <span className="text-sm">
+                    {game.unlocked}/{game.total} obiettivi sbloccati
+                  </span>
+                )}
+              </div>
             </section>
 
             {hasApiKey === false && (
@@ -158,16 +209,45 @@ function Dashboard() {
               </section>
             )}
 
-            <section>
-              <input
-                type="checkbox"
-                checked={enableTracking}
-                onChange={(e) => setEnableTracking(e.target.checked)}
-              />
-              <label>Enable Tracking</label>
-              <button onClick={simCheevo}> Simulate Cheevo Pop</button>
-              <button onClick={simGameStatus}>Simulate Game Status</button>
+            <section className="flex flex-col gap-2 w-full max-w-lg pb-8">
+              <h2 className="font-semibold text-lg">Achievement recenti</h2>
+              {history.length === 0 ? (
+                <span className="text-sm text-slate-600">
+                  Nessun achievement sbloccato in questa sessione.
+                </span>
+              ) : (
+                history.map((achievement) => (
+                  <HistoryRow
+                    key={`${achievement.id}-${achievement.title}`}
+                    achievement={achievement}
+                  />
+                ))
+              )}
             </section>
+
+            {import.meta.env.DEV && (
+              <details className="text-sm bg-slate-300 rounded px-3 py-2 w-full max-w-lg">
+                <summary className="cursor-pointer font-semibold">
+                  Strumenti di sviluppo
+                </summary>
+                <div className="flex gap-2 mt-2">
+                  <button
+                    type="button"
+                    onClick={simulateAchievement}
+                    className="bg-slate-200 rounded px-2 py-1"
+                  >
+                    Simula achievement
+                  </button>
+                  <button
+                    type="button"
+                    onClick={simulateGameStatus}
+                    className="bg-slate-200 rounded px-2 py-1"
+                  >
+                    Simula stato gioco
+                  </button>
+                </div>
+              </details>
+            )}
           </>
         )}
 

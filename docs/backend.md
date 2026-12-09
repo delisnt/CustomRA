@@ -30,6 +30,8 @@ pub struct AppState {
     pub api_key: Mutex<Option<String>>,
     pub username: Mutex<Option<String>>,
     pub watcher_generation: AtomicU64,
+    pub watcher_statuses: Mutex<HashMap<String, WatcherStatus>>,
+    pub history: Mutex<VecDeque<Achievement>>,
 }
 ```
 
@@ -37,6 +39,9 @@ pub struct AppState {
   viene decifrata da `credentials.json`).
 - `watcher_generation`: generazione corrente dei watcher. Ogni riavvio la
   incrementa; i thread vecchi la confrontano con la propria e terminano.
+- `watcher_statuses`: ultimo stato noto per `log_path`, letto dalla Dashboard.
+- `history`: ultimi 20 achievement sbloccati nella sessione (dal più recente),
+  alimentato da `remember_achievement`.
 
 ## Comandi Tauri
 
@@ -50,6 +55,7 @@ Registrati in `invoke_handler`:
 | `save_emulators` | `emulators: EmulatorConfig[]` | `()` | Espande le variabili d'ambiente, salva in `emulators.json` e riavvia i watcher. |
 | `get_emulators` | — | `EmulatorConfig[]` | Legge la configurazione e espande i percorsi. |
 | `get_watcher_statuses` | — | `WatcherStatus[]` | Ultimo stato noto di ogni watcher, per la Dashboard al montaggio. |
+| `get_achievement_history` | — | `Achievement[]` | Storico in memoria degli achievement sbloccati (max 20, dal più recente). |
 | `simulate_achievement` | `cheevo: Achievement` | — | Emette `achievement-sent` (usato dalla Dashboard per provare i toast). |
 | `simulate_game_status` | `status: GameStatus` | — | Emette `game-loaded`. |
 

@@ -1,8 +1,11 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
+
+/// Quanti achievement restano nello storico in memoria.
+const HISTORY_LIMIT: usize = 20;
 
 /// File in cui vivono le credenziali (API key cifrata + username).
 pub(crate) const CREDENTIALS_STORE: &str = "credentials.json";
@@ -61,6 +64,8 @@ pub struct AppState {
     /// Ultimo stato noto di ogni watcher, per chiave `log_path`. Serve alla
     /// Dashboard quando si apre dopo che gli eventi sono gia' stati emessi.
     pub watcher_statuses: Mutex<HashMap<String, WatcherStatus>>,
+    /// Achievement sbloccati in questa sessione, dal piu' recente.
+    pub history: Mutex<VecDeque<Achievement>>,
 }
 
 /// Stato di un watcher, inviato alla Dashboard con l'evento `watcher-status`.
@@ -80,4 +85,12 @@ pub(crate) fn current_credentials(app: &AppHandle) -> (String, String) {
     let api_key = state.api_key.lock().unwrap().clone().unwrap_or_default();
     let username = state.username.lock().unwrap().clone().unwrap_or_default();
     (api_key, username)
+}
+
+/// Aggiunge un achievement allo storico in memoria, tenendo solo i piu' recenti.
+pub(crate) fn remember_achievement(app: &AppHandle, achievement: &Achievement) {
+    let state = app.state::<AppState>();
+    let mut history = state.history.lock().unwrap();
+    history.push_front(achievement.clone());
+    history.truncate(HISTORY_LIMIT);
 }

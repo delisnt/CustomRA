@@ -5,8 +5,8 @@ use crate::overlay::show_overlay;
 use crate::retroachievements::verify_credentials as verify_ra_credentials;
 use crate::secret;
 use crate::state::{
-    Achievement, AppState, EmulatorConfig, GameStatus, WatcherStatus, API_KEY_ENC,
-    CREDENTIALS_STORE, LEGACY_API_KEY, USERNAME_KEY,
+    remember_achievement, Achievement, AppState, EmulatorConfig, GameStatus, WatcherStatus,
+    API_KEY_ENC, CREDENTIALS_STORE, LEGACY_API_KEY, USERNAME_KEY,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -118,8 +118,15 @@ pub fn get_watcher_statuses(state: tauri::State<AppState>) -> Vec<WatcherStatus>
         .collect()
 }
 
+/// Storico degli achievement sbloccati in questa sessione, dal più recente.
+#[tauri::command]
+pub fn get_achievement_history(state: tauri::State<AppState>) -> Vec<Achievement> {
+    state.history.lock().unwrap().iter().cloned().collect()
+}
+
 #[tauri::command]
 pub fn simulate_achievement(app: AppHandle, cheevo: Achievement) {
+    remember_achievement(&app, &cheevo);
     show_overlay(&app);
     let _ = app.emit("achievement-sent", cheevo);
 }

@@ -27,7 +27,8 @@ pub fn run() {
             commands::get_credentials,
             commands::save_emulators,
             commands::get_emulators,
-            commands::get_watcher_statuses
+            commands::get_watcher_statuses,
+            commands::get_achievement_history
         ])
         .setup(|app| {
             let store = app.store(CREDENTIALS_STORE)?;

@@ -4,7 +4,9 @@
 use crate::config::{default_emulators, load_emulators};
 use crate::overlay::{hide_overlay, sync_overlay_position};
 use crate::retroachievements::{get_achievement, get_game_progress};
-use crate::state::{current_credentials, AppState, GameStatus, WatcherStatus};
+use crate::state::{
+    current_credentials, remember_achievement, AppState, GameStatus, WatcherStatus,
+};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
@@ -292,6 +294,7 @@ fn watch_log(
                         if !api_key.is_empty() && !username.is_empty() {
                             match rt.block_on(get_achievement(id, &api_key, &username)) {
                                 Ok(result) => {
+                                    remember_achievement(&app, &result);
                                     let _ = app.emit("achievement-sent", result);
                                 }
                                 Err(e) => {

@@ -110,7 +110,6 @@ export type ToastItem =
   | { kind: "game-status"; toastId: string; data: GameStatus };
 
 export type Achievements = {
-  history: ToastItem[];
   queue: ToastItem[];
   add: (item: ToastItem) => void;
   pop: () => void;

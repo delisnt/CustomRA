@@ -116,15 +116,14 @@ Nella cartella dati dell'app gestita da Tauri
 | `emulators.json` | backend | lista degli `EmulatorConfig` |
 | `settings.json` | frontend | `toastSettings` (stile, posizione, dimensioni...) |
 
+Inoltre il backend tiene in memoria (`AppState`) l'ultimo stato dei watcher e
+gli ultimi 20 achievement sbloccati. Non vengono scritti su disco: si perdono
+alla chiusura dell'app.
+
 ## Limiti noti
 
 Cose che il codice fa oggi e che chi lo tocca deve sapere:
 
-- **La Dashboard è una demo**: mostra il gioco corrente, ma la checkbox
-  "Enable Tracking" non è collegata a nulla e i pulsanti di simulazione
-  usano dati finti (`src/mocks.ts`).
-- **Lo storico dei toast non è mostrato**: lo store accumula `history`, ma
-  nessun componente lo legge.
 - **Nessun `single-instance`**: due istanze dell'app significano due watcher e
   due overlay (toast duplicati).
 - **Nessun test frontend e nessuna CI**: i test coprono solo il Rust
