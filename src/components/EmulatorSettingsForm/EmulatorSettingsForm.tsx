@@ -186,7 +186,7 @@ function EmulatorSettingsForm() {
       </button>
       {saved && (
         <span className="text-green-600 text-sm">
-          Salvato ✓ (riavvia l'app per applicare)
+          Salvato ✓ (applicato subito)
         </span>
       )}
     </form>
