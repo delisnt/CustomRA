@@ -4,7 +4,7 @@
 use crate::config::{default_emulators, load_emulators};
 use crate::overlay::{hide_overlay, sync_overlay_position};
 use crate::retroachievements::{get_achievement, get_game_progress};
-use crate::state::{current_credentials, AppState, GameStatus};
+use crate::state::{current_credentials, AppState, GameStatus, WatcherStatus};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
@@ -16,6 +16,34 @@ use tokio::runtime::Runtime;
 /// Intervallo di riallineamento dell'overlay mentre un gioco e' attivo:
 /// copre spostamenti e cambi di risoluzione della finestra dell'emulatore.
 const OVERLAY_RESYNC_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Evento con cui il watcher comunica stato ed errori alla dashboard.
+const WATCHER_STATUS_EVENT: &str = "watcher-status";
+/// Emesso quando la configurazione cambia e gli stati precedenti non valgono piu'.
+const WATCHER_STATUS_RESET_EVENT: &str = "watcher-status-reset";
+
+fn emit_watcher_status(
+    app: &AppHandle,
+    emulator: &str,
+    log_path: &str,
+    kind: &str,
+    message: String,
+) {
+    let status = WatcherStatus {
+        emulator: emulator.to_string(),
+        log_path: log_path.to_string(),
+        kind: kind.to_string(),
+        message,
+    };
+
+    app.state::<AppState>()
+        .watcher_statuses
+        .lock()
+        .unwrap()
+        .insert(status.log_path.clone(), status.clone());
+
+    let _ = app.emit(WATCHER_STATUS_EVENT, status);
+}
 
 fn parse_game_loaded(line: &str) -> Option<u32> {
     // "[INFO] [RCHEEVOS] Game 4033 loaded, hardcore enabled"
@@ -71,13 +99,26 @@ fn is_stale(app: &AppHandle, generation: u64) -> bool {
 /// Aspetta che il file di log compaia. Blocca il thread del watcher, che e'
 /// dedicato all'emulatore: meglio un thread in attesa che un thread morto.
 /// Restituisce `None` se nel frattempo i watcher sono stati riavviati.
-fn wait_for_log(app: &AppHandle, generation: u64, log_path: &str) -> Option<BufReader<File>> {
+fn wait_for_log(
+    app: &AppHandle,
+    generation: u64,
+    emulator: &str,
+    log_path: &str,
+) -> Option<BufReader<File>> {
+    emit_watcher_status(
+        app,
+        emulator,
+        log_path,
+        "waiting",
+        format!("Log non trovato: {}", log_path),
+    );
     eprintln!("Log '{}' non disponibile: attendo che compaia", log_path);
     loop {
         if is_stale(app, generation) {
             return None;
         }
         if let Some(reader) = open_log_at_end(log_path) {
+            emit_watcher_status(app, emulator, log_path, "watching", "Monitoraggio attivo".into());
             eprintln!("Log '{}' trovato, avvio il monitoraggio", log_path);
             return Some(reader);
         }
@@ -90,10 +131,11 @@ fn wait_for_log(app: &AppHandle, generation: u64, log_path: &str) -> Option<BufR
 fn refresh_reader(
     app: &AppHandle,
     generation: u64,
+    emulator: &str,
     log_path: &str,
     reader: &mut BufReader<File>,
 ) -> bool {
-    match wait_for_log(app, generation, log_path) {
+    match wait_for_log(app, generation, emulator, log_path) {
         Some(fresh) => {
             *reader = fresh;
             true
@@ -108,6 +150,7 @@ fn watch_log(
     app: AppHandle,
     generation: u64,
     log_path: String,
+    emulator: String,
     window_title: String,
     process_name: String,
     kind: String,
@@ -123,7 +166,7 @@ fn watch_log(
     // Se il log non esiste ancora (emulatore mai avviato o percorso sbagliato)
     // aspettiamo che compaia: prima il thread moriva in silenzio e l'app restava
     // senza watcher fino al riavvio.
-    let mut reader = match wait_for_log(&app, generation, &log_path) {
+    let mut reader = match wait_for_log(&app, generation, &emulator, &log_path) {
         Some(reader) => reader,
         // Watcher riavviato mentre aspettavamo il file: questo thread ha finito.
         None => return,
@@ -166,7 +209,7 @@ fn watch_log(
                         active_game = None;
                         pending_game_id = None;
                         hide_overlay(&app);
-                        if !refresh_reader(&app, generation, &log_path, &mut reader) {
+                        if !refresh_reader(&app, generation, &emulator, &log_path, &mut reader) {
                             return;
                         }
                     }
@@ -200,12 +243,26 @@ fn watch_log(
                         let (game_title, game_icon, unlocked, total) =
                             if api_key.is_empty() || username.is_empty() {
                                 eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
+                                emit_watcher_status(
+                                    &app,
+                                    &emulator,
+                                    &log_path,
+                                    "error",
+                                    "Credenziali RetroAchievements non impostate".into(),
+                                );
                                 fallback()
                             } else {
                                 match rt.block_on(get_game_progress(game_id, &api_key, &username)) {
                                     Ok(progress) => progress,
                                     Err(e) => {
                                         eprintln!("Errore recupero progresso gioco: {}", e);
+                                        emit_watcher_status(
+                                            &app,
+                                            &emulator,
+                                            &log_path,
+                                            "error",
+                                            format!("Errore RetroAchievements: {}", e),
+                                        );
                                         fallback()
                                     }
                                 }
@@ -233,19 +290,43 @@ fn watch_log(
                         let (api_key, username) = current_credentials(&app);
 
                         if !api_key.is_empty() && !username.is_empty() {
-                            if let Ok(result) =
-                                rt.block_on(get_achievement(id, &api_key, &username))
-                            {
-                                let _ = app.emit("achievement-sent", result);
+                            match rt.block_on(get_achievement(id, &api_key, &username)) {
+                                Ok(result) => {
+                                    let _ = app.emit("achievement-sent", result);
+                                }
+                                Err(e) => {
+                                    eprintln!("Errore recupero achievement: {}", e);
+                                    emit_watcher_status(
+                                        &app,
+                                        &emulator,
+                                        &log_path,
+                                        "error",
+                                        format!("Errore RetroAchievements: {}", e),
+                                    );
+                                }
                             }
                         } else {
                             eprintln!("Credenziali RA non impostate, salto il recupero dettagli achievement");
+                            emit_watcher_status(
+                                &app,
+                                &emulator,
+                                &log_path,
+                                "error",
+                                "Credenziali RetroAchievements non impostate".into(),
+                            );
                         }
                     }
                 }
             }
             Err(e) => {
                 eprintln!("Errore di lettura su '{}': {}", log_path, e);
+                emit_watcher_status(
+                    &app,
+                    &emulator,
+                    &log_path,
+                    "error",
+                    format!("Errore di lettura del log: {}", e),
+                );
                 // Riprova a riaprire il file: un handle rotto non deve fermare il watcher.
                 match reopen_from_start(&log_path) {
                     Some(fresh) => reader = fresh,
@@ -254,7 +335,7 @@ fn watch_log(
                         active_game = None;
                         pending_game_id = None;
                         hide_overlay(&app);
-                        if !refresh_reader(&app, generation, &log_path, &mut reader) {
+                        if !refresh_reader(&app, generation, &emulator, &log_path, &mut reader) {
                             return;
                         }
                     }
@@ -276,6 +357,14 @@ pub(crate) fn spawn_watchers(app: &AppHandle) {
         .fetch_add(1, Ordering::SeqCst)
         + 1;
 
+    // Gli stati della configurazione precedente non valgono piu'.
+    app.state::<AppState>()
+        .watcher_statuses
+        .lock()
+        .unwrap()
+        .clear();
+    let _ = app.emit(WATCHER_STATUS_RESET_EVENT, ());
+
     let emulators = load_emulators(app).unwrap_or_else(|e| {
         eprintln!("Configurazione emulatori non leggibile: {}", e);
         default_emulators()
@@ -288,6 +377,7 @@ pub(crate) fn spawn_watchers(app: &AppHandle) {
                 handle,
                 generation,
                 emulator.log_path,
+                emulator.name,
                 emulator.window_title,
                 emulator.process_name,
                 emulator.kind,

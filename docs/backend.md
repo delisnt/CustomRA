@@ -46,8 +46,10 @@ Registrati in `invoke_handler`:
 |---|---|---|---|
 | `save_credentials` | `apiKey: string \| null`, `username: string` | `()` | Cifra con DPAPI la nuova chiave (se non vuota), salva l'username e aggiorna lo stato. Una chiave assente/vuota significa "mantieni quella salvata". |
 | `get_credentials` | — | `CredentialsInfo { username, has_api_key }` | Dice solo *se* esiste una chiave, mai il valore. |
+| `verify_credentials` | `apiKey: string \| null`, `username: string` | `()` | Chiama `API_GetUserProfile` e conferma la coppia username/API key. Se `apiKey` è vuota usa quella salvata. |
 | `save_emulators` | `emulators: EmulatorConfig[]` | `()` | Espande le variabili d'ambiente, salva in `emulators.json` e riavvia i watcher. |
 | `get_emulators` | — | `EmulatorConfig[]` | Legge la configurazione e espande i percorsi. |
+| `get_watcher_statuses` | — | `WatcherStatus[]` | Ultimo stato noto di ogni watcher, per la Dashboard al montaggio. |
 | `simulate_achievement` | `cheevo: Achievement` | — | Emette `achievement-sent` (usato dalla Dashboard per provare i toast). |
 | `simulate_game_status` | `status: GameStatus` | — | Emette `game-loaded`. |
 
@@ -67,6 +69,24 @@ Il ciclo di vita di un thread:
    generazione è cambiata, esce.
 6. **Riallineamento overlay**: mentre un gioco è attivo (`active_game` è
    impostato) riallinea l'overlay alla finestra dell'emulatore ogni secondo.
+
+### Stato dei watcher
+
+Ogni watcher emette l'evento `watcher-status` con
+`{ emulator, log_path, kind, message }`:
+
+| `kind` | Quando |
+|---|---|
+| `waiting` | il log non esiste, il thread aspetta che compaia |
+| `watching` | il log è aperto e il monitoraggio è attivo |
+| `error` | errore di lettura, credenziali mancanti o errore API RetroAchievements |
+
+La Dashboard ascolta l'evento e mostra nome emulatore, stato e messaggio,
+così un percorso sbagliato o un errore API non restano solo su stderr. Lo
+stato è anche conservato in `AppState.watcher_statuses` e letto con
+`get_watcher_statuses` al montaggio (gli eventi di avvio possono precedere il
+listener). Quando si salva la configurazione i watcher ripubblicano
+`watcher-status-reset` e gli stati vecchi vengono scartati.
 
 Per emulatore tiene uno stato locale `pending_game_id`: viene impostato da
 `Game <id> loaded`, azzerato sulle righe di chiusura gioco e consumato al

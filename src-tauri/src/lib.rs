@@ -23,9 +23,11 @@ pub fn run() {
             commands::simulate_achievement,
             commands::simulate_game_status,
             commands::save_credentials,
+            commands::verify_credentials,
             commands::get_credentials,
             commands::save_emulators,
-            commands::get_emulators
+            commands::get_emulators,
+            commands::get_watcher_statuses
         ])
         .setup(|app| {
             let store = app.store(CREDENTIALS_STORE)?;

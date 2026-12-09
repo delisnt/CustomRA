@@ -163,12 +163,24 @@ Lo stile Xbox 360 non usa il trofeo: mostra i punti come `NG`.
 ## Dashboard
 
 La sezione dashboard mostra il gioco corrente (titolo e icona ricevuti da
-`game-loaded`) e tre controlli:
+`game-loaded`), lo stato degli emulatori e tre controlli:
 
+- **Banner credenziali** — se `get_credentials` risponde `has_api_key: false`
+  compare un avviso che porta a Settings;
+- **Stato emulatori** — ascolta `watcher-status` e mostra un pallino
+  verde/giallo/rosso con nome e messaggio per ogni log;
 - **Enable Tracking** — checkbox solo locale, non collegata al backend;
 - **Simulate Cheevo Pop** — invoca `simulate_achievement` con il primo mock di
   `src/mocks.ts`;
 - **Simulate Game Status** — invoca `simulate_game_status` con un `GameStatus`
   finto.
 
-È uno strumento di sviluppo, non ancora la dashboard definitiva.
+È ancora uno strumento di sviluppo, non la dashboard definitiva.
+
+## Credenziali
+
+`CredentialsForm` salva username e API key, e ha un pulsante **Verifica
+credenziali** che invoca `verify_credentials`: il backend interroga
+`API_GetUserProfile` e risponde `Ok` oppure con un messaggio d'errore che il
+form mostra sotto i campi. Se il campo API key è vuoto la verifica usa la
+chiave già salvata.

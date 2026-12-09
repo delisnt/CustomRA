@@ -6,11 +6,15 @@ import { EmulatorConfig, EMULATOR_PRESETS, EmulatorKind } from "../../types";
 function EmulatorSettingsForm() {
   const [emulators, setEmulators] = useState<EmulatorConfig[]>([]);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     invoke<EmulatorConfig[]>("get_emulators")
       .then((data) => setEmulators(data.length ? data : []))
-      .catch((err) => console.error("Errore caricamento emulatori:", err));
+      .catch((err) => {
+        console.error("Errore caricamento emulatori:", err);
+        setError("Impossibile caricare la configurazione degli emulatori.");
+      });
   }, []);
 
   const addEmulator = (preset?: (typeof EMULATOR_PRESETS)[number]) => {
@@ -61,12 +65,14 @@ function EmulatorSettingsForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     try {
       await invoke("save_emulators", { emulators });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       console.error("Salvataggio emulatori fallito:", err);
+      setError("Salvataggio non riuscito. Controlla i percorsi e riprova.");
     }
   };
 
@@ -189,6 +195,7 @@ function EmulatorSettingsForm() {
           Salvato ✓ (applicato subito)
         </span>
       )}
+      {error && <span className="text-red-600 text-sm">{error}</span>}
     </form>
   );
 }

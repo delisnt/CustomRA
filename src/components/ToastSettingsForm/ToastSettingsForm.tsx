@@ -12,6 +12,7 @@ function ToastSettingsForm() {
   const [settings, setSettings] = useState<ToastSettings>(
     DEFAULT_TOAST_SETTINGS,
   );
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -35,9 +36,15 @@ function ToastSettingsForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     const clamped = clampToastSettings(settings);
     setSettings(clamped); // riflette subito eventuali correzioni nel form
-    await saveToastSettings(clamped);
+    try {
+      await saveToastSettings(clamped);
+    } catch (err) {
+      console.error("Salvataggio impostazioni toast fallito:", err);
+      setError("Salvataggio non riuscito. Riprova.");
+    }
   };
 
   return (
@@ -216,6 +223,7 @@ function ToastSettingsForm() {
       >
         Salva
       </button>
+      {error && <span className="text-red-600 text-sm">{error}</span>}
     </form>
   );
 }

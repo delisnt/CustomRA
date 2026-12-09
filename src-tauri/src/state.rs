@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
@@ -57,6 +58,19 @@ pub struct AppState {
     /// Incrementata a ogni riavvio dei watcher: i thread con una generazione
     /// vecchia si accorgono di essere obsoleti e terminano.
     pub watcher_generation: AtomicU64,
+    /// Ultimo stato noto di ogni watcher, per chiave `log_path`. Serve alla
+    /// Dashboard quando si apre dopo che gli eventi sono gia' stati emessi.
+    pub watcher_statuses: Mutex<HashMap<String, WatcherStatus>>,
+}
+
+/// Stato di un watcher, inviato alla Dashboard con l'evento `watcher-status`.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct WatcherStatus {
+    pub emulator: String,
+    pub log_path: String,
+    /// `waiting` (log assente), `watching` (attivo) oppure `error`.
+    pub kind: String,
+    pub message: String,
 }
 
 /// Credenziali correnti, come stringhe vuote quando assenti: chi chiama le API

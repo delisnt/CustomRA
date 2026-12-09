@@ -63,6 +63,7 @@ Eventi Tauri usati:
 |---|---|---|
 | `game-loaded` | watcher / `simulate_game_status` | Dashboard e Overlay |
 | `achievement-sent` | watcher / `simulate_achievement` | Overlay |
+| `watcher-status` | watcher | Dashboard (stato/errori degli emulatori) |
 | `toast-settings-updated` | `saveToastSettings()` (frontend) | Overlay |
 
 ## Modello dati condiviso

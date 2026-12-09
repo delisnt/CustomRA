@@ -15,6 +15,15 @@ export type GameStatus = {
   total: number;
 };
 
+/// Stato di un watcher di log, inviato dal backend con l'evento
+/// `watcher-status`.
+export type WatcherStatus = {
+  emulator: string;
+  log_path: string;
+  kind: "waiting" | "watching" | "error";
+  message: string;
+};
+
 export type GameStatusToastProps = Pick<
   GameStatus,
   "game_id" | "game_title" | "game_icon" | "unlocked" | "total"

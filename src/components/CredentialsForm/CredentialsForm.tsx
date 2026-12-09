@@ -6,12 +6,15 @@ type CredentialsInfo = {
   has_api_key: boolean;
 };
 
+type Feedback = { ok: boolean; text: string };
+
 function CredentialsForm() {
   const [apiKey, setApiKey] = useState("");
   const [username, setUsername] = useState("");
   const [hasSavedKey, setHasSavedKey] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   useEffect(() => {
     invoke<CredentialsInfo>("get_credentials")
@@ -19,12 +22,35 @@ function CredentialsForm() {
         if (info.username) setUsername(info.username);
         setHasSavedKey(info.has_api_key);
       })
-      .catch((err) => console.error("Lettura credenziali fallita:", err));
+      .catch((err) => {
+        console.error("Lettura credenziali fallita:", err);
+        setFeedback({
+          ok: false,
+          text: "Impossibile leggere le credenziali salvate.",
+        });
+      });
   }, []);
+
+  const handleVerify = async () => {
+    setFeedback(null);
+    setVerifying(true);
+    try {
+      // Campo vuoto = usa la chiave già salvata (lo gestisce il backend).
+      await invoke("verify_credentials", {
+        apiKey: apiKey.trim() || null,
+        username,
+      });
+      setFeedback({ ok: true, text: "Credenziali valide." });
+    } catch (err) {
+      setFeedback({ ok: false, text: String(err) });
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFeedback(null);
     try {
       // Il backend non restituisce mai la chiave salvata: campo vuoto = mantieni quella attuale.
       await invoke("save_credentials", {
@@ -37,7 +63,10 @@ function CredentialsForm() {
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       console.error("Salvataggio credenziali fallito:", err);
-      setError("Salvataggio non riuscito. Riprova.");
+      setFeedback({
+        ok: false,
+        text: "Salvataggio non riuscito. Riprova.",
+      });
     }
   };
 
@@ -69,14 +98,30 @@ function CredentialsForm() {
             : "Viene salvata cifrata tramite Windows DPAPI, mai in chiaro su disco."}
         </span>
       </label>
-      <button
-        type="submit"
-        className="bg-blue-600 text-white rounded px-3 py-1"
-      >
-        Salva
-      </button>
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          className="bg-blue-600 text-white rounded px-3 py-1"
+        >
+          Salva
+        </button>
+        <button
+          type="button"
+          onClick={handleVerify}
+          disabled={verifying}
+          className="bg-slate-200 rounded px-3 py-1 disabled:opacity-60"
+        >
+          {verifying ? "Verifica in corso..." : "Verifica credenziali"}
+        </button>
+      </div>
       {saved && <span className="text-green-600 text-sm">Salvato ✓</span>}
-      {error && <span className="text-red-600 text-sm">{error}</span>}
+      {feedback && (
+        <span
+          className={`text-sm ${feedback.ok ? "text-green-600" : "text-red-600"}`}
+        >
+          {feedback.text}
+        </span>
+      )}
     </form>
   );
 }

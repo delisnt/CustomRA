@@ -2,10 +2,11 @@
 
 use crate::config;
 use crate::overlay::show_overlay;
+use crate::retroachievements::verify_credentials as verify_ra_credentials;
 use crate::secret;
 use crate::state::{
-    Achievement, AppState, EmulatorConfig, GameStatus, API_KEY_ENC, CREDENTIALS_STORE,
-    LEGACY_API_KEY, USERNAME_KEY,
+    Achievement, AppState, EmulatorConfig, GameStatus, WatcherStatus, API_KEY_ENC,
+    CREDENTIALS_STORE, LEGACY_API_KEY, USERNAME_KEY,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -66,6 +67,34 @@ pub fn get_credentials(state: tauri::State<AppState>) -> CredentialsInfo {
     }
 }
 
+/// Verifica le credenziali contro RetroAchievements. Se `api_key` e' vuota usa
+/// quella gia' salvata, cosi' il form puo' verificare senza reinserirla.
+#[tauri::command]
+pub async fn verify_credentials(
+    state: tauri::State<'_, AppState>,
+    api_key: Option<String>,
+    username: String,
+) -> Result<(), String> {
+    let username = username.trim().to_string();
+    if username.is_empty() {
+        return Err("Inserisci lo username RetroAchievements.".into());
+    }
+
+    let key = api_key
+        .map(|key| key.trim().to_string())
+        .filter(|key| !key.is_empty())
+        .or_else(|| state.api_key.lock().unwrap().clone())
+        .unwrap_or_default();
+
+    if key.is_empty() {
+        return Err("Inserisci la API key RetroAchievements.".into());
+    }
+
+    verify_ra_credentials(&key, &username)
+        .await
+        .map_err(|e| format!("Credenziali non valide: {}", e))
+}
+
 #[tauri::command]
 pub fn save_emulators(app: AppHandle, emulators: Vec<EmulatorConfig>) -> Result<(), String> {
     config::save_emulators(&app, emulators)
@@ -74,6 +103,19 @@ pub fn save_emulators(app: AppHandle, emulators: Vec<EmulatorConfig>) -> Result<
 #[tauri::command]
 pub fn get_emulators(app: AppHandle) -> Result<Vec<EmulatorConfig>, String> {
     config::load_emulators(&app)
+}
+
+/// Ultimo stato noto di ogni watcher: la Dashboard lo usa al montaggio, perché
+/// gli eventi emessi all'avvio possono precedere il listener del frontend.
+#[tauri::command]
+pub fn get_watcher_statuses(state: tauri::State<AppState>) -> Vec<WatcherStatus> {
+    state
+        .watcher_statuses
+        .lock()
+        .unwrap()
+        .values()
+        .cloned()
+        .collect()
 }
 
 #[tauri::command]

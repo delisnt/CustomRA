@@ -142,3 +142,14 @@ pub(crate) async fn get_achievement(
         badge: badge_url(full_data.achievement.badge),
     })
 }
+
+/// Verifica una coppia username/API key interrogando il profilo utente.
+/// `get_json` traduce in errore sia lo status HTTP sia `Success: false`.
+pub(crate) async fn verify_credentials(api_key: &str, user: &str) -> Result<(), String> {
+    let url = format!(
+        "https://retroachievements.org/API/API_GetUserProfile.php?z={}&y={}&u={}",
+        user, api_key, user
+    );
+    let _: serde_json::Value = get_json(&url).await?;
+    Ok(())
+}
