@@ -55,7 +55,7 @@ Dashboard
     ├── CredentialsForm      username + API key
     ├── ToastSettingsForm    aspetto dei toast
     │   └── ToastPreview     anteprima statica dei toast
-    └── EmulatorSettingsForm percorso log, finestra, processo, tipo
+    └── EmulatorSettingsForm percorso log, bersaglio (titolo/processo), tipo
 
 Overlay
 └── ToastQueue               coda animata (Framer Motion / AnimatePresence)

@@ -1,20 +1,16 @@
 //! Posizionamento e visibilità della finestra overlay sopra l'emulatore.
 
+use crate::state::WindowTarget;
 use crate::win32::{get_client_rect_by_process, get_emulator_client_rect};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
 
 /// Label della finestra overlay, usata per ricavarla da `AppHandle`.
 pub(crate) const OVERLAY_WINDOW: &str = "overlay";
 
-pub(crate) fn sync_overlay_position(
-    app: &AppHandle,
-    window_title: &str,
-    process_name: &str,
-) -> bool {
-    let rect = if !process_name.is_empty() {
-        get_client_rect_by_process(process_name)
-    } else {
-        get_emulator_client_rect(window_title)
+pub(crate) fn sync_overlay_position(app: &AppHandle, target: &WindowTarget) -> bool {
+    let rect = match target {
+        WindowTarget::WindowTitle(title) => get_emulator_client_rect(title),
+        WindowTarget::ProcessName(process) => get_client_rect_by_process(process),
     };
 
     let Some(window) = app.get_webview_window(OVERLAY_WINDOW) else {

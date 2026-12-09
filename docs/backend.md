@@ -62,6 +62,8 @@ Registrati in `invoke_handler`:
 ## Watcher dei log
 
 `spawn_watchers()` crea un thread `watch_log()` per ogni emulatore configurato.
+Tutti i watcher condividono un unico `Runtime` Tokio (`shared_runtime()`, in
+`OnceLock`), invece di crearne uno per thread.
 Il ciclo di vita di un thread:
 
 1. **Attesa del file**: se il log non esiste, aspetta che compaia (controllo
@@ -125,7 +127,8 @@ titolo di ripiego `Game <id>` e progresso `0/0`, e si logga un avviso su stderr.
 
 ## Aggancio alla finestra dell'emulatore
 
-Due strategie, scelte in base alla configurazione:
+Il bersaglio arriva da `EmulatorConfig.target` (`WindowTarget`), che è o un
+titolo o un nome processo: due strategie, mai entrambe.
 
 - **Per titolo finestra** (`get_emulator_client_rect`): `EnumWindows` +
   `GetWindowTextW`, cerca una finestra visibile il cui titolo *contiene* la

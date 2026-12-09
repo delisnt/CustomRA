@@ -1,7 +1,15 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { EmulatorConfig, EMULATOR_PRESETS, EmulatorKind } from "../../types";
+import {
+  EmulatorConfig,
+  EmulatorConfigJson,
+  EMULATOR_PRESETS,
+  EmulatorKind,
+  WindowTargetKind,
+  emulatorFromJson,
+  emulatorToJson,
+} from "../../types";
 
 function EmulatorSettingsForm() {
   const [emulators, setEmulators] = useState<EmulatorConfig[]>([]);
@@ -9,8 +17,8 @@ function EmulatorSettingsForm() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    invoke<EmulatorConfig[]>("get_emulators")
-      .then((data) => setEmulators(data.length ? data : []))
+    invoke<EmulatorConfigJson[]>("get_emulators")
+      .then((data) => setEmulators(data.map(emulatorFromJson)))
       .catch((err) => {
         console.error("Errore caricamento emulatori:", err);
         setError("Impossibile caricare la configurazione degli emulatori.");
@@ -24,9 +32,9 @@ function EmulatorSettingsForm() {
         id: crypto.randomUUID(),
         name: preset?.name ?? "Custom",
         logPath: preset?.logPath ?? "",
-        windowTitle: preset?.windowTitle ?? "",
+        targetKind: preset?.targetKind ?? "windowTitle",
+        targetValue: preset?.targetValue ?? "",
         kind: preset?.kind ?? "custom",
-        processName: preset?.processName ?? "",
       },
     ]);
   };
@@ -67,12 +75,14 @@ function EmulatorSettingsForm() {
     e.preventDefault();
     setError(null);
     try {
-      await invoke("save_emulators", { emulators });
+      await invoke("save_emulators", {
+        emulators: emulators.map(emulatorToJson),
+      });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       console.error("Salvataggio emulatori fallito:", err);
-      setError("Salvataggio non riuscito. Controlla i percorsi e riprova.");
+      setError(String(err));
     }
   };
 
@@ -111,15 +121,40 @@ function EmulatorSettingsForm() {
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-sm">
-                Titolo Finestra (per aggancio overlay)
+                Aggancio overlay (per posizionare i toast)
+              </span>
+              <select
+                value={emu.targetKind}
+                onChange={(e) =>
+                  updateEmulator(
+                    emu.id,
+                    "targetKind",
+                    e.target.value as WindowTargetKind,
+                  )
+                }
+                className="border rounded px-2 py-1"
+              >
+                <option value="windowTitle">Titolo finestra</option>
+                <option value="processName">Nome processo</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-sm">
+                {emu.targetKind === "windowTitle"
+                  ? "Titolo finestra (parziale)"
+                  : "Nome processo"}
               </span>
               <input
                 type="text"
-                value={emu.windowTitle}
+                value={emu.targetValue}
                 onChange={(e) =>
-                  updateEmulator(emu.id, "windowTitle", e.target.value)
+                  updateEmulator(emu.id, "targetValue", e.target.value)
                 }
-                placeholder="es. RetroArch"
+                placeholder={
+                  emu.targetKind === "windowTitle"
+                    ? "es. RetroArch"
+                    : "es. pcsx2"
+                }
                 className="border rounded px-2 py-1"
               />
             </label>
@@ -137,21 +172,6 @@ function EmulatorSettingsForm() {
                 <option value="dolphin">Dolphin</option>
                 <option value="custom">Custom</option>
               </select>
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-sm">
-                Nome Processo (per PCSX2, opzionale altrimenti)
-              </span>
-              <input
-                type="text"
-                value={emu.processName}
-                onChange={(e) =>
-                  updateEmulator(emu.id, "processName", e.target.value)
-                }
-                placeholder="es. pcsx2"
-                className="border rounded px-2 py-1"
-              />
             </label>
             <button
               type="button"

@@ -1,6 +1,6 @@
 //! Persistenza della configurazione degli emulatori.
 
-use crate::state::EmulatorConfig;
+use crate::state::{EmulatorConfig, WindowTarget};
 use crate::watcher::spawn_watchers;
 use tauri::AppHandle;
 use tauri_plugin_store::StoreExt;
@@ -13,8 +13,7 @@ pub(crate) fn default_emulators() -> Vec<EmulatorConfig> {
         id: "default-retroarch".into(),
         name: "RetroArch".into(),
         log_path: "C:\\RetroArch-Win64\\logs\\retroarch.log".into(),
-        window_title: "RetroArch".into(),
-        process_name: "".into(),
+        target: WindowTarget::WindowTitle("RetroArch".into()),
         kind: "retroarch".into(),
     }]
 }
@@ -78,6 +77,14 @@ pub(crate) fn save_emulators(
     // quello che verra' aperto davvero.
     for emulator in &mut emulators {
         emulator.log_path = expand_env_vars(&emulator.log_path);
+
+        // Un bersaglio vuoto farebbe agganciare la prima finestra visibile.
+        if emulator.target.value().trim().is_empty() {
+            return Err(format!(
+                "Configura un titolo finestra o un nome processo per '{}'.",
+                emulator.name
+            ));
+        }
     }
 
     let store = app.store(EMULATORS_STORE).map_err(|e| e.to_string())?;

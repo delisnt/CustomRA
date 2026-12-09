@@ -87,8 +87,8 @@ Tipi principali:
 
 - `Achievement` — id, titolo, descrizione, tipo, punti, badge (URL).
 - `GameStatus` — id gioco, titolo, icona, sbloccati, totali.
-- `EmulatorConfig` — id, nome, percorso log, titolo finestra, nome processo,
-  tipo (`retroarch` | `pcsx2` | `dolphin` | `custom`).
+- `EmulatorConfig` — id, nome, percorso log, bersaglio (`WindowTarget`:
+  titolo finestra *oppure* nome processo), tipo.
 - `ToastSettings` e `ToastItem` (unione discriminata
   `achievement` | `game-status`).
 

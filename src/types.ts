@@ -31,39 +31,68 @@ export type GameStatusToastProps = Pick<
 
 export type EmulatorKind = "retroarch" | "pcsx2" | "dolphin" | "custom";
 
+export type WindowTargetKind = "windowTitle" | "processName";
+
+/// Forma in cui il backend salva un emulatore: esattamente uno tra
+/// `windowTitle` e `processName` (enum `WindowTarget` lato Rust).
+export type EmulatorConfigJson = {
+  id: string;
+  name: string;
+  logPath: string;
+  kind: EmulatorKind;
+} & ({ windowTitle: string } | { processName: string });
+
+/// Forma usata dal form: il bersaglio è esplicito e sempre valorizzato.
 export type EmulatorConfig = {
   id: string;
   name: string;
   logPath: string;
-  windowTitle: string; // usato per RetroArch/Dolphin (titolo fisso)
-  processName: string; // usato per PCSX2 (titolo finestra variabile)
   kind: EmulatorKind;
+  targetKind: WindowTargetKind;
+  targetValue: string;
 };
+
+export function emulatorFromJson(json: EmulatorConfigJson): EmulatorConfig {
+  const isProcess = "processName" in json;
+  return {
+    id: json.id,
+    name: json.name,
+    logPath: json.logPath,
+    kind: json.kind,
+    targetKind: isProcess ? "processName" : "windowTitle",
+    targetValue: isProcess ? json.processName : json.windowTitle,
+  };
+}
+
+export function emulatorToJson(emu: EmulatorConfig): EmulatorConfigJson {
+  const { targetKind, targetValue, ...rest } = emu;
+  return { ...rest, [targetKind]: targetValue } as EmulatorConfigJson;
+}
 
 export const EMULATOR_PRESETS: Pick<
   EmulatorConfig,
-  "name" | "logPath" | "windowTitle" | "processName" | "kind"
+  "name" | "logPath" | "targetKind" | "targetValue" | "kind"
 >[] = [
   {
     name: "RetroArch",
     logPath: "C:\\RetroArch-Win64\\logs\\retroarch.log",
-    windowTitle: "RetroArch",
-    processName: "",
+    targetKind: "windowTitle",
+    targetValue: "RetroArch",
     kind: "retroarch",
   },
   {
     name: "PCSX2",
     logPath: "C:\\Users\\%USERNAME%\\Documents\\PCSX2\\logs\\emuLog.txt",
-    windowTitle: "",
-    processName: "pcsx2",
+    targetKind: "processName",
+    targetValue: "pcsx2",
     kind: "pcsx2",
   },
   {
     name: "Dolphin",
     logPath:
       "C:\\Users\\%USERNAME%\\AppData\\Roaming\\Dolphin Emulator\\Logs\\dolphin.log",
-    windowTitle: "Dolphin",
-    processName: "",
+    targetKind: "windowTitle",
+    targetValue: "Dolphin",
     kind: "dolphin",
   },
 ];

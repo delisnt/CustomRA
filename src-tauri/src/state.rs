@@ -34,18 +34,68 @@ pub struct GameStatus {
     pub total: u32,
 }
 
+/// Come agganciare la finestra dell'emulatore: per titolo (RetroArch, Dolphin)
+/// oppure per nome processo (PCSX2, che cambia titolo col gioco). Le varianti
+/// sono mutuamente esclusive anche nel JSON: `{"windowTitle": "..."}` oppure
+/// `{"processName": "..."}`.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowTarget {
+    WindowTitle(String),
+    ProcessName(String),
+}
+
+impl<'de> Deserialize<'de> for WindowTarget {
+    /// Accetta sia il formato nuovo (una sola chiave) sia quello vecchio, dove
+    /// `windowTitle` e `processName` erano entrambi presenti e uno era vuoto.
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct Fields {
+            #[serde(rename = "windowTitle", default)]
+            window_title: String,
+            #[serde(rename = "processName", default)]
+            process_name: String,
+        }
+
+        let fields = Fields::deserialize(deserializer)?;
+
+        let process_name = fields.process_name.trim();
+        if !process_name.is_empty() {
+            return Ok(WindowTarget::ProcessName(process_name.to_string()));
+        }
+
+        let window_title = fields.window_title.trim();
+        if window_title.is_empty() {
+            return Err(serde::de::Error::custom(
+                "serve un titolo finestra o un nome processo",
+            ));
+        }
+
+        Ok(WindowTarget::WindowTitle(window_title.to_string()))
+    }
+}
+
+impl WindowTarget {
+    pub fn value(&self) -> &str {
+        match self {
+            WindowTarget::WindowTitle(value) | WindowTarget::ProcessName(value) => value,
+        }
+    }
+}
+
 /// Configurazione di un singolo emulatore: percorso del log da leggere
-/// e titolo (parziale) della finestra da agganciare per l'overlay.
+/// e bersaglio da agganciare per l'overlay.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct EmulatorConfig {
     pub id: String,
     pub name: String,
     #[serde(rename = "logPath")]
     pub log_path: String,
-    #[serde(rename = "windowTitle")]
-    pub window_title: String,
-    #[serde(rename = "processName", default)]
-    pub process_name: String,
+    #[serde(flatten)]
+    pub target: WindowTarget,
     #[serde(default = "default_kind")]
     pub kind: String,
 }

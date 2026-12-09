@@ -5,11 +5,12 @@ use crate::config::{default_emulators, load_emulators};
 use crate::overlay::{hide_overlay, sync_overlay_position};
 use crate::retroachievements::{get_achievement, get_game_progress};
 use crate::state::{
-    current_credentials, remember_achievement, AppState, GameStatus, WatcherStatus,
+    current_credentials, remember_achievement, AppState, GameStatus, WatcherStatus, WindowTarget,
 };
 use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
+use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -146,6 +147,24 @@ fn refresh_reader(
     }
 }
 
+/// Runtime Tokio condiviso: uno solo per tutta l'app, invece di uno per
+/// emulatore. `block_on` e' chiamato dai thread dei watcher, mai in async.
+fn shared_runtime() -> Option<&'static Runtime> {
+    static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+
+    if let Some(runtime) = RUNTIME.get() {
+        return Some(runtime);
+    }
+
+    match Runtime::new() {
+        Ok(runtime) => Some(RUNTIME.get_or_init(|| runtime)),
+        Err(e) => {
+            eprintln!("Runtime async non disponibile: {}", e);
+            None
+        }
+    }
+}
+
 /// Legge in continuo il file di log di UN emulatore ed emette gli eventi
 /// verso l'overlay. Ogni emulatore configurato ha il proprio thread.
 fn watch_log(
@@ -153,16 +172,12 @@ fn watch_log(
     generation: u64,
     log_path: String,
     emulator: String,
-    window_title: String,
-    process_name: String,
+    target: WindowTarget,
     kind: String,
 ) {
-    let rt = match Runtime::new() {
-        Ok(rt) => rt,
-        Err(e) => {
-            eprintln!("Runtime async non disponibile per '{}': {}", log_path, e);
-            return;
-        }
+    let rt = match shared_runtime() {
+        Some(rt) => rt,
+        None => return,
     };
 
     // Se il log non esiste ancora (emulatore mai avviato o percorso sbagliato)
@@ -188,7 +203,7 @@ fn watch_log(
         // Se l'emulatore si sposta o cambia risoluzione l'overlay resta indietro:
         // riallinealo mentre un gioco e' in corso.
         if active_game.is_some() && last_sync.elapsed() >= OVERLAY_RESYNC_INTERVAL {
-            sync_overlay_position(&app, &window_title, &process_name);
+            sync_overlay_position(&app, &target);
             last_sync = Instant::now();
         }
 
@@ -270,7 +285,7 @@ fn watch_log(
                                 }
                             };
 
-                        sync_overlay_position(&app, &window_title, &process_name);
+                        sync_overlay_position(&app, &target);
 
                         let status = GameStatus {
                             game_id,
@@ -287,7 +302,7 @@ fn watch_log(
                 // --- Sblocco achievement: stesso formato per entrambi ---
                 if line.contains("Awarding achievement") {
                     if let Some(id) = find_id(&line) {
-                        sync_overlay_position(&app, &window_title, &process_name);
+                        sync_overlay_position(&app, &target);
 
                         let (api_key, username) = current_credentials(&app);
 
@@ -381,8 +396,7 @@ pub(crate) fn spawn_watchers(app: &AppHandle) {
                 generation,
                 emulator.log_path,
                 emulator.name,
-                emulator.window_title,
-                emulator.process_name,
+                emulator.target,
                 emulator.kind,
             );
         });

@@ -44,8 +44,14 @@ Scritto dal backend quando si salva la configurazione degli emulatori.
       "name": "RetroArch",
       "logPath": "C:\\RetroArch-Win64\\logs\\retroarch.log",
       "windowTitle": "RetroArch",
-      "processName": "",
       "kind": "retroarch"
+    },
+    {
+      "id": "pcsx2",
+      "name": "PCSX2",
+      "logPath": "C:\\Users\\mario\\Documents\\PCSX2\\logs\\emuLog.txt",
+      "processName": "pcsx2",
+      "kind": "pcsx2"
     }
   ]
 }
@@ -56,9 +62,13 @@ Scritto dal backend quando si salva la configurazione degli emulatori.
 | `id` | identificativo univoco (nel form è un UUID) |
 | `name` | nome mostrato |
 | `logPath` | percorso del file di log da seguire |
-| `windowTitle` | titolo (parziale) della finestra da agganciare; usato se `processName` è vuoto |
-| `processName` | nome del processo da agganciare (es. `pcsx2`); ha priorità sul titolo |
+| `windowTitle` **oppure** `processName` | bersaglio da agganciare: **esattamente uno dei due**. `windowTitle` è il titolo (parziale) della finestra, `processName` il nome del processo (es. `pcsx2`) |
 | `kind` | tipo di emulatore, decide il parsing del log: `retroarch`, `pcsx2`, `dolphin`, `custom` |
+
+Lato Rust il bersaglio è l'enum `WindowTarget` (`WindowTitle` / `ProcessName`),
+quindi lo stato "entrambi vuoti" o "entrambi valorizzati" non è rappresentabile.
+I file salvati dal formato precedente (con `windowTitle` e `processName`
+insieme) vengono letti scegliendo il campo non vuoto.
 
 Se il file manca o è illeggibile si usano i default (un solo RetroArch).
 
@@ -107,7 +117,8 @@ percorso vuoto.
 | Custom | da scegliere | titolo finestra | `achievements unlocked`, `obiettivi sbloccati` |
 
 `kind: "custom"` si comporta come RetroArch per il parsing del log, ma non ha
-preset: percorso, titolo finestra e processo vanno inseriti a mano.
+preset: percorso e bersaglio vanno inseriti a mano. Il salvataggio rifiuta un
+bersaglio vuoto, perché aggancerebbe la prima finestra visibile.
 
 ## Stili dei toast
 
