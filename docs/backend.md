@@ -200,7 +200,7 @@ il toast mostrerebbe un'immagine rotta.
 2. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
    delle versioni precedenti.
 3. Carica username e chiave in `AppState`.
-4. Configura l'overlay (click-through, fuori dalla taskbar).
+4. Configura l'overlay (click-through, fuori dalla taskbar, non focusable).
 5. Crea l'icona nella tray e il menu Mostra/Esci.
 6. Avvia i watcher.
 
@@ -209,13 +209,16 @@ Una configurazione illeggibile non blocca l'avvio: si riparte dai default.
 ## Test
 
 I test stanno accanto al codice che coprono: `#[cfg(test)] mod tests` in
-`config.rs` e `watcher.rs`. Coprono:
+`config.rs`, `watcher.rs` e `win32.rs`. Coprono:
 
 - `parse_game_loaded` (id estratto, righe senza gioco ignorate);
 - `find_id` (id estratto, righe rotte ignorate);
 - `is_progress_trigger` per PCSX2 e RetroArch/Dolphin;
 - `is_game_unload`;
-- `expand_env_vars` (una e più variabili, variabili sconosciute, `%` isolate).
+- `expand_env_vars` (una e più variabili, variabili sconosciute, `%` isolate);
+- `read_next_line` (righe non UTF-8, righe incomplete);
+- `already_awarded` (deduplica degli sblocchi);
+- `increment_unlocked` (contatore senza superare il totale);
+- `window_matches_target` (titolo o processo in primo piano).
 
-Si lanciano con `cargo test` dentro `src-tauri/`. Non ci sono test per watcher,
-API o frontend.
+Si lanciano con `cargo test` dentro `src-tauri/`. API e overlay non hanno test.

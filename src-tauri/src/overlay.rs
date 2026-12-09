@@ -1,13 +1,20 @@
 //! Posizionamento e visibilità della finestra overlay sopra l'emulatore.
 
 use crate::state::WindowTarget;
-use crate::win32::{get_client_rect_by_process, get_emulator_client_rect};
+use crate::win32::{get_client_rect_by_process, get_emulator_client_rect, is_target_foreground};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
 
 /// Label della finestra overlay, usata per ricavarla da `AppHandle`.
 pub(crate) const OVERLAY_WINDOW: &str = "overlay";
 
 pub(crate) fn sync_overlay_position(app: &AppHandle, target: &WindowTarget) -> bool {
+    // Non coprire altre applicazioni: se l'emulatore non e' in primo piano,
+    // nascondi l'overlay finche' l'utente non torna al gioco.
+    if !is_target_foreground(target) {
+        hide_overlay(app);
+        return false;
+    }
+
     let rect = match target {
         WindowTarget::WindowTitle(title) => get_emulator_client_rect(title),
         WindowTarget::ProcessName(process) => get_client_rect_by_process(process),

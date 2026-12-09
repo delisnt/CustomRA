@@ -83,7 +83,8 @@ installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 | Nessun toast | percorso log sbagliato o emulatore senza achievement attivi; il watcher aspetta in silenzio un file che non esiste |
 | Toast del gioco ma non dello sblocco | credenziali RA mancanti o errate; gli errori finiscono su stderr (terminal `tauri dev`) |
 | "API key salvata non decifrabile" | `credentials.json` copiato da un altro utente/macchina: re-inserisci la chiave |
-| Toast fuori posizione | la posizione dell'overlay è sincronizzata solo al trigger; riavvia il gioco o l'app |
+| Toast fuori posizione | l'overlay si riallinea ogni secondo mentre un gioco è attivo; se l'emulatore è stato spostato tra un riallineamento e l'altro attendi un istante |
+| Nessun toast quando l'app non è in primo piano | è voluto: l'overlay si nasconde sopra altre applicazioni e ricompare quando torni al gioco |
 | `cargo test` non compila | stai compilando fuori da Windows: il codice usa `winapi` e `crypt32` |
 | Due overlay | non dovrebbe più accadere: l'app è a istanza singola e la seconda apertura porta in primo piano la prima |
 

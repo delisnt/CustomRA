@@ -29,7 +29,7 @@ Definite in `src-tauri/tauri.conf.json`:
 | Finestra | URL | Caratteristiche |
 |---|---|---|
 | `main` | `/` | Finestra normale (800×600), dashboard + impostazioni |
-| `overlay` | `/overlay` | Trasparente, senza decorazioni, senza ombra, sempre in primo piano, fuori dalla taskbar, click-through |
+| `overlay` | `/overlay` | Trasparente, senza decorazioni, senza ombra, sempre in primo piano, fuori dalla taskbar, click-through, non focusable |
 
 All'avvio, in `setup()` (`src-tauri/src/lib.rs`), all'overlay vengono applicati
 `set_ignore_cursor_events(true)` e `set_skip_taskbar(true)`.
@@ -47,6 +47,12 @@ L'overlay viene **posizionato e mostrato** dal backend quando serve: il watcher
 trova la finestra dell'emulatore (per titolo o per nome processo), ne legge la
 client area e fa `set_position` + `set_size` + `show` sulla finestra overlay.
 Nessun `set_focus()`: l'emulatore non deve perdere il focus.
+
+Prima di mostrarlo il backend controlla che la finestra dell'emulatore sia in
+primo piano (`GetForegroundWindow`): se l'utente passa a un'altra applicazione
+l'overlay viene nascosto e ricompare quando torna al gioco. La finestra overlay
+è `focusable: false` (Win32 `WS_EX_NOACTIVATE`), quindi non può rubare il focus
+nemmeno quando viene mostrata.
 
 ## Flusso di un evento
 
@@ -141,3 +147,6 @@ Cose che il codice fa oggi e che chi lo tocca deve sapere:
 - **Nessun updater**: l'app non si aggiorna da sola. Serve una chiave di firma
   e un endpoint di release configurati (`tauri-plugin-updater`), quindi è un
   passo separato dalla build.
+- **Fullscreen esclusivo**: l'overlay è una normale finestra always-on-top.
+  Con il fullscreen esclusivo (non borderless) Windows può non disegnarlo sopra
+  il gioco; in quel caso usare il fullscreen borderless o la modalità finestra.
