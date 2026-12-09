@@ -50,11 +50,22 @@ function Dashboard() {
   >({});
 
   useEffect(() => {
-    const unlistenPromise = listen<GameStatus>("game-loaded", (event) => {
+    const unlistenGame = listen<GameStatus>("game-loaded", (event) => {
       setGame(event.payload);
     });
+    // Il progresso cambia durante la sessione (uno sblocco alla volta) e non
+    // deve produrre un toast: lo ascolta solo la Dashboard.
+    const unlistenProgress = listen<GameStatus>(
+      "game-progress-updated",
+      (event) => setGame(event.payload),
+    );
+    // A emulatore chiuso la Dashboard torna allo stato vuoto.
+    const unlistenUnloaded = listen("game-unloaded", () => setGame(null));
+
     return () => {
-      unlistenPromise.then((f) => f());
+      unlistenGame.then((f) => f());
+      unlistenProgress.then((f) => f());
+      unlistenUnloaded.then((f) => f());
     };
   }, []);
 

@@ -169,7 +169,8 @@ Lo stile Xbox 360 non usa il trofeo: mostra i punti come `NG`.
 La sezione dashboard mostra:
 
 - **Gioco corrente** — titolo, icona e progresso (`unlocked/total`) ricevuti da
-  `game-loaded`, oppure "Nessun gioco rilevato";
+  `game-loaded`, aggiornati da `game-progress-updated` a ogni sblocco e azzerati
+  da `game-unloaded` alla chiusura del gioco;
 - **Banner credenziali** — se `get_credentials` risponde `has_api_key: false`
   compare un avviso che porta a Impostazioni;
 - **Stato emulatori** — ascolta `watcher-status` e mostra un pallino

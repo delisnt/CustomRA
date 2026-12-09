@@ -24,6 +24,13 @@ const OVERLAY_RESYNC_INTERVAL: Duration = Duration::from_secs(1);
 const WATCHER_STATUS_EVENT: &str = "watcher-status";
 /// Emesso quando la configurazione cambia e gli stati precedenti non valgono piu'.
 const WATCHER_STATUS_RESET_EVENT: &str = "watcher-status-reset";
+/// Gioco caricato: la Dashboard mostra il titolo e l'Overlay il toast di stato.
+const GAME_LOADED_EVENT: &str = "game-loaded";
+/// Progresso aggiornato: lo ascolta solo la Dashboard, cosi' il contatore
+/// resta corretto senza mostrare un toast di stato gioco a ogni sblocco.
+const GAME_PROGRESS_EVENT: &str = "game-progress-updated";
+/// Gioco chiuso: la Dashboard torna a "Nessun gioco rilevato".
+const GAME_UNLOADED_EVENT: &str = "game-unloaded";
 
 fn emit_watcher_status(
     app: &AppHandle,
@@ -46,6 +53,13 @@ fn emit_watcher_status(
         .insert(status.log_path.clone(), status.clone());
 
     let _ = app.emit(WATCHER_STATUS_EVENT, status);
+}
+
+/// Chiude la sessione di gioco: nasconde l'overlay e avvisa la Dashboard, che
+/// altrimenti continuerebbe a mostrare l'ultimo gioco come se fosse in corso.
+fn unload_game(app: &AppHandle) {
+    hide_overlay(app);
+    let _ = app.emit(GAME_UNLOADED_EVENT, ());
 }
 
 fn parse_game_loaded(line: &str) -> Option<u32> {
@@ -165,6 +179,68 @@ fn shared_runtime() -> Option<&'static Runtime> {
     }
 }
 
+/// Recupera titolo, icona e progressi del gioco dalle API. Se le credenziali
+/// mancano o la chiamata fallisce restituisce un fallback e pubblica lo stato
+/// di errore, cosi' la Dashboard non resta muta.
+fn load_game_status(
+    app: &AppHandle,
+    rt: &Runtime,
+    emulator: &str,
+    log_path: &str,
+    game_id: u32,
+) -> GameStatus {
+    let (api_key, username) = current_credentials(app);
+    let fallback = || GameStatus {
+        game_id,
+        game_title: format!("Game {}", game_id),
+        game_icon: String::new(),
+        unlocked: 0,
+        total: 0,
+    };
+
+    if api_key.is_empty() || username.is_empty() {
+        eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
+        emit_watcher_status(
+            app,
+            emulator,
+            log_path,
+            "error",
+            "Credenziali RetroAchievements non impostate".into(),
+        );
+        return fallback();
+    }
+
+    match rt.block_on(get_game_progress(game_id, &api_key, &username)) {
+        Ok((game_title, game_icon, unlocked, total)) => GameStatus {
+            game_id,
+            game_title,
+            game_icon,
+            unlocked,
+            total,
+        },
+        Err(e) => {
+            eprintln!("Errore recupero progresso gioco: {}", e);
+            emit_watcher_status(
+                app,
+                emulator,
+                log_path,
+                "error",
+                format!("Errore RetroAchievements: {}", e),
+            );
+            fallback()
+        }
+    }
+}
+
+/// Il log e' la fonte autorevole dello sblocco: incrementiamo il contatore
+/// senza superare il totale noto. Con totale 0 (credenziali mancanti o API
+/// fallita) lo lasciamo invariato, per non mostrare un progresso inventato.
+fn increment_unlocked(status: &mut GameStatus) {
+    if status.total > 0 && status.unlocked < status.total {
+        status.unlocked += 1;
+    }
+}
+
 /// Legge in continuo il file di log di UN emulatore ed emette gli eventi
 /// verso l'overlay. Ogni emulatore configurato ha il proprio thread.
 fn watch_log(
@@ -190,8 +266,9 @@ fn watch_log(
     };
 
     let mut pending_game_id: Option<u32> = None;
-    // Gioco attivo: serve a riallineare l'overlay anche senza un nuovo evento.
-    let mut active_game: Option<u32> = None;
+    // Stato del gioco attivo: serve a riallineare l'overlay e ad aggiornare il
+    // contatore degli obiettivi senza rifare una chiamata API a ogni sblocco.
+    let mut active_status: Option<GameStatus> = None;
     let mut last_sync = Instant::now();
 
     loop {
@@ -202,7 +279,7 @@ fn watch_log(
 
         // Se l'emulatore si sposta o cambia risoluzione l'overlay resta indietro:
         // riallinealo mentre un gioco e' in corso.
-        if active_game.is_some() && last_sync.elapsed() >= OVERLAY_RESYNC_INTERVAL {
+        if active_status.is_some() && last_sync.elapsed() >= OVERLAY_RESYNC_INTERVAL {
             sync_overlay_position(&app, &target);
             last_sync = Instant::now();
         }
@@ -223,9 +300,9 @@ fn watch_log(
                     // File sparito (emulatore chiuso): non lasciare l'overlay
                     // a schermo mentre si aspetta che il log ricompaia.
                     Err(_) => {
-                        active_game = None;
+                        active_status = None;
                         pending_game_id = None;
-                        hide_overlay(&app);
+                        unload_game(&app);
                         if !refresh_reader(&app, generation, &emulator, &log_path, &mut reader) {
                             return;
                         }
@@ -247,55 +324,18 @@ fn watch_log(
                 // Va nascosto anche l'overlay: resta always-on-top e click-through.
                 if is_game_unload(&line) {
                     pending_game_id = None;
-                    active_game = None;
-                    hide_overlay(&app);
+                    active_status = None;
+                    unload_game(&app);
                 }
 
                 // --- Stato gioco / totale achievement (formato diverso per emulatore) ---
                 if is_progress_trigger(&kind, &line) {
                     if let Some(game_id) = pending_game_id.take() {
-                        let (api_key, username) = current_credentials(&app);
-                        let fallback = || (format!("Game {}", game_id), String::new(), 0, 0);
-
-                        let (game_title, game_icon, unlocked, total) =
-                            if api_key.is_empty() || username.is_empty() {
-                                eprintln!("Credenziali RA non impostate, salto il recupero progresso gioco");
-                                emit_watcher_status(
-                                    &app,
-                                    &emulator,
-                                    &log_path,
-                                    "error",
-                                    "Credenziali RetroAchievements non impostate".into(),
-                                );
-                                fallback()
-                            } else {
-                                match rt.block_on(get_game_progress(game_id, &api_key, &username)) {
-                                    Ok(progress) => progress,
-                                    Err(e) => {
-                                        eprintln!("Errore recupero progresso gioco: {}", e);
-                                        emit_watcher_status(
-                                            &app,
-                                            &emulator,
-                                            &log_path,
-                                            "error",
-                                            format!("Errore RetroAchievements: {}", e),
-                                        );
-                                        fallback()
-                                    }
-                                }
-                            };
+                        let status = load_game_status(&app, rt, &emulator, &log_path, game_id);
 
                         sync_overlay_position(&app, &target);
-
-                        let status = GameStatus {
-                            game_id,
-                            game_title,
-                            game_icon,
-                            unlocked,
-                            total,
-                        };
-                        let _ = app.emit("game-loaded", status);
-                        active_game = Some(game_id);
+                        let _ = app.emit(GAME_LOADED_EVENT, status.clone());
+                        active_status = Some(status);
                     }
                 }
 
@@ -303,6 +343,14 @@ fn watch_log(
                 if line.contains("Awarding achievement") {
                     if let Some(id) = find_id(&line) {
                         sync_overlay_position(&app, &target);
+
+                        // Il log e' la fonte autorevole dello sblocco: aggiorna
+                        // subito il contatore, anche se la chiamata API per i
+                        // dettagli dovesse fallire.
+                        if let Some(status) = active_status.as_mut() {
+                            increment_unlocked(status);
+                            let _ = app.emit(GAME_PROGRESS_EVENT, status.clone());
+                        }
 
                         let (api_key, username) = current_credentials(&app);
 
@@ -349,10 +397,11 @@ fn watch_log(
                 match reopen_from_start(&log_path) {
                     Some(fresh) => reader = fresh,
                     None => {
-                        // Il file non si riapre: emulatore chiuso, nascondi l'overlay.
-                        active_game = None;
+                        // Il file non si riapre: emulatore chiuso, nascondi
+                        // l'overlay e svuota la Dashboard.
+                        active_status = None;
                         pending_game_id = None;
-                        hide_overlay(&app);
+                        unload_game(&app);
                         if !refresh_reader(&app, generation, &emulator, &log_path, &mut reader) {
                             return;
                         }
@@ -469,5 +518,36 @@ mod tests {
         assert!(is_game_unload("GAME STOPPED"));
         assert!(!is_game_unload("[INFO] [RCHEEVOS] Game 4033 loaded"));
         assert!(!is_game_unload("Awarding achievement 12345: First Blood"));
+    }
+
+    fn game_status(unlocked: u32, total: u32) -> GameStatus {
+        GameStatus {
+            game_id: 4033,
+            game_title: "Sonic".into(),
+            game_icon: String::new(),
+            unlocked,
+            total,
+        }
+    }
+
+    #[test]
+    fn incrementa_gli_obiettivi_sbloccati() {
+        let mut status = game_status(2, 10);
+        increment_unlocked(&mut status);
+        assert_eq!(status.unlocked, 3);
+    }
+
+    #[test]
+    fn non_supera_il_totale_degli_obiettivi() {
+        let mut status = game_status(10, 10);
+        increment_unlocked(&mut status);
+        assert_eq!(status.unlocked, 10);
+    }
+
+    #[test]
+    fn non_incrementa_senza_totale_noto() {
+        let mut status = game_status(0, 0);
+        increment_unlocked(&mut status);
+        assert_eq!(status.unlocked, 0);
     }
 }

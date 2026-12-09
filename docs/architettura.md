@@ -71,6 +71,8 @@ Eventi Tauri usati:
 | Evento | Emesso da | Ascoltato da |
 |---|---|---|
 | `game-loaded` | watcher / `simulate_game_status` | Dashboard e Overlay |
+| `game-progress-updated` | watcher (dopo ogni sblocco) | Dashboard (aggiorna il contatore senza toast) |
+| `game-unloaded` | watcher (chiusura gioco o log sparito) | Dashboard (torna a "Nessun gioco rilevato") |
 | `achievement-sent` | watcher / `simulate_achievement` | Overlay |
 | `watcher-status` | watcher | Dashboard (stato/errori degli emulatori) |
 | `toast-settings-updated` | `saveToastSettings()` (frontend) | Overlay |
@@ -107,8 +109,8 @@ Tipi principali:
 - Se il log non esiste, il thread **aspetta** che compaia (polling ogni 2 s)
   invece di morire.
 - Se il log ruota o viene troncato, il watcher riapre il file dall'inizio.
-- Se il log sparisce (emulatore chiuso) il watcher nasconde l'overlay e torna
-  in attesa.
+- Se il log sparisce (emulatore chiuso) il watcher nasconde l'overlay, emette
+  `game-unloaded` e torna in attesa.
 - Mentre un gioco è attivo l'overlay viene riallineato ogni secondo, così
   segue spostamenti e cambi di risoluzione della finestra dell'emulatore.
 

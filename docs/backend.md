@@ -97,11 +97,13 @@ stato è anche conservato in `AppState.watcher_statuses` e letto con
 listener). Quando si salva la configurazione i watcher ripubblicano
 `watcher-status-reset` e gli stati vecchi vengono scartati.
 
-Per emulatore tiene uno stato locale `pending_game_id`: viene impostato da
-`Game <id> loaded`, azzerato sulle righe di chiusura gioco e consumato al
-primo trigger di progresso. Sulla chiusura gioco (`is_game_unload`) il watcher
-azzera l'id e chiama `hide_overlay`, così la finestra trasparente non resta
-sopra lo schermo a emulatore chiuso.
+Per emulatore tiene due stati locali: `pending_game_id` (impostato da
+`Game <id> loaded` e consumato al primo trigger di progresso) e
+`active_status`, lo `GameStatus` del gioco in corso. Sulla chiusura gioco
+(`is_game_unload`), o quando il log sparisce, il watcher azzera entrambi e
+chiama `unload_game`: nasconde l'overlay ed emette `game-unloaded`, così la
+Dashboard non continua a mostrare l'ultimo gioco e la finestra trasparente non
+resta sopra lo schermo a emulatore chiuso.
 
 ### Parsing delle righe
 
@@ -117,11 +119,13 @@ Quando il trigger di progresso scatta con un `pending_game_id`, il backend:
 1. legge credenziali e id gioco;
 2. chiama `get_game_progress` (se le credenziali ci sono);
 3. sincronizza la posizione dell'overlay;
-4. emette `game-loaded` con `GameStatus`.
+4. emette `game-loaded` con `GameStatus` e salva lo stato in `active_status`.
 
 Quando una riga contiene `Awarding achievement`, il backend estrae l'id,
-sincronizza l'overlay e, se ci sono credenziali, chiama `get_achievement` ed
-emette `achievement-sent`.
+incrementa `active_status.unlocked` (senza superare il totale) ed emette
+`game-progress-updated`, così il contatore della Dashboard resta aggiornato
+senza mostrare un toast. Poi sincronizza l'overlay e, se ci sono credenziali,
+chiama `get_achievement` ed emette `achievement-sent`.
 
 Senza credenziali non si chiama l'API: si emette comunque il gioco corrente con
 titolo di ripiego `Game <id>` e progresso `0/0`, e si logga un avviso su stderr.

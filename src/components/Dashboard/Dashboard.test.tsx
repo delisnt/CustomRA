@@ -1,5 +1,9 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { listeners } = vi.hoisted(() => ({
+  listeners: new Map<string, (event: { payload: unknown }) => void>(),
+}));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn((command: string) => {
@@ -14,10 +18,29 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(() => Promise.resolve(() => undefined)),
+  listen: vi.fn(
+    (event: string, handler: (event: { payload: unknown }) => void) => {
+      listeners.set(event, handler);
+      return Promise.resolve(() => listeners.delete(event));
+    },
+  ),
 }));
 
 import Dashboard from "./Dashboard";
+
+const gameStatus = {
+  game_id: 4033,
+  game_title: "Sonic",
+  game_icon: "",
+  unlocked: 2,
+  total: 10,
+};
+
+// Vitest gira senza `globals`, quindi Testing Library non fa cleanup da solo.
+afterEach(() => {
+  cleanup();
+  listeners.clear();
+});
 
 describe("Dashboard", () => {
   it("mostra gli stati vuoti di gioco e storico", async () => {
@@ -29,5 +52,28 @@ describe("Dashboard", () => {
     expect(
       screen.getByText("Nessun achievement sbloccato in questa sessione."),
     ).toBeInTheDocument();
+  });
+
+  it("aggiorna gioco e progresso e si svuota alla chiusura", async () => {
+    render(<Dashboard />);
+    await screen.findByText("Nessun gioco rilevato");
+
+    act(() => {
+      listeners.get("game-loaded")?.({ payload: gameStatus });
+    });
+    expect(await screen.findByText("Sonic")).toBeInTheDocument();
+    expect(screen.getByText("2/10 obiettivi sbloccati")).toBeInTheDocument();
+
+    act(() => {
+      listeners.get("game-progress-updated")?.({
+        payload: { ...gameStatus, unlocked: 3 },
+      });
+    });
+    expect(screen.getByText("3/10 obiettivi sbloccati")).toBeInTheDocument();
+
+    act(() => {
+      listeners.get("game-unloaded")?.({ payload: null });
+    });
+    expect(await screen.findByText("Nessun gioco rilevato")).toBeInTheDocument();
   });
 });
