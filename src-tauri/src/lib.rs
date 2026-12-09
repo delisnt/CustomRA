@@ -237,7 +237,7 @@ fn sync_overlay_position(app: &AppHandle, window_title: &str, process_name: &str
             let h = (rect.bottom - rect.top) as u32;
             let _ = window.set_size(PhysicalSize::new(w, h));
             let _ = window.show();
-            let _ = window.set_focus();
+            // Nessun set_focus(): l'overlay non deve togliere il focus all'emulatore.
         }
         true
     } else {
