@@ -17,6 +17,122 @@ use winapi::um::winuser::{
     ClientToScreen, EnumWindows, GetClientRect, GetWindowTextW, IsWindowVisible,
 };
 
+/// Cifratura a riposo dei segreti con DPAPI (Data Protection API di Windows).
+/// Il blob è decifrabile solo dallo stesso utente Windows sulla stessa macchina,
+/// quindi le credenziali non stanno più in chiaro nel file di store.
+mod secret {
+    use std::ffi::c_void;
+    use std::ptr;
+
+    const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
+
+    #[repr(C)]
+    struct DataBlob {
+        cb_data: u32,
+        pb_data: *mut u8,
+    }
+
+    #[link(name = "crypt32")]
+    extern "system" {
+        fn CryptProtectData(
+            p_data_in: *mut DataBlob,
+            sz_data_descr: *const u16,
+            p_optional_entropy: *mut DataBlob,
+            pv_reserved: *mut c_void,
+            p_prompt_struct: *mut c_void,
+            dw_flags: u32,
+            p_data_out: *mut DataBlob,
+        ) -> i32;
+
+        fn CryptUnprotectData(
+            p_data_in: *mut DataBlob,
+            ppsz_data_descr: *mut *mut u16,
+            p_optional_entropy: *mut DataBlob,
+            pv_reserved: *mut c_void,
+            p_prompt_struct: *mut c_void,
+            dw_flags: u32,
+            p_data_out: *mut DataBlob,
+        ) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LocalFree(h_mem: *mut c_void) -> *mut c_void;
+    }
+
+    /// Copia i byte prodotti da DPAPI e libera il buffer allocato dal sistema.
+    fn copy_and_free(blob: DataBlob) -> Vec<u8> {
+        let bytes =
+            unsafe { std::slice::from_raw_parts(blob.pb_data, blob.cb_data as usize).to_vec() };
+        unsafe { LocalFree(blob.pb_data as *mut c_void) };
+        bytes
+    }
+
+    pub fn protect(plain: &str) -> Result<Vec<u8>, String> {
+        let mut input = DataBlob {
+            cb_data: plain.len() as u32,
+            pb_data: plain.as_ptr() as *mut u8,
+        };
+        let mut output = DataBlob {
+            cb_data: 0,
+            pb_data: ptr::null_mut(),
+        };
+
+        let ok = unsafe {
+            CryptProtectData(
+                &mut input,
+                ptr::null(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        };
+        if ok == 0 {
+            return Err(format!(
+                "CryptProtectData: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(copy_and_free(output))
+    }
+
+    pub fn unprotect(blob: &[u8]) -> Result<String, String> {
+        if blob.is_empty() {
+            return Err("blob DPAPI vuoto".into());
+        }
+
+        let mut input = DataBlob {
+            cb_data: blob.len() as u32,
+            pb_data: blob.as_ptr() as *mut u8,
+        };
+        let mut output = DataBlob {
+            cb_data: 0,
+            pb_data: ptr::null_mut(),
+        };
+
+        let ok = unsafe {
+            CryptUnprotectData(
+                &mut input,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        };
+        if ok == 0 {
+            return Err(format!(
+                "CryptUnprotectData: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        String::from_utf8(copy_and_free(output)).map_err(|e| e.to_string())
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Achievement {
     pub id: i32,
@@ -171,29 +287,64 @@ fn get_emulator_client_rect(window_title: &str) -> Option<RECT> {
     None
 }
 
+const CREDENTIALS_STORE: &str = "credentials.json";
+/// Chiave dello store in cui vive il blob DPAPI della API key (mai in chiaro).
+const API_KEY_ENC: &str = "api_key_enc";
+
 #[tauri::command]
 fn save_credentials(
     app: AppHandle,
     state: tauri::State<AppState>,
-    api_key: String,
+    api_key: Option<String>,
     username: String,
 ) -> Result<(), String> {
-    *state.api_key.lock().unwrap() = Some(api_key.clone());
-    *state.username.lock().unwrap() = Some(username.clone());
+    let store = app.store(CREDENTIALS_STORE).map_err(|e| e.to_string())?;
 
-    let store = app.store("credentials.json").map_err(|e| e.to_string())?;
-    store.set("api_key", serde_json::json!(api_key));
-    store.set("username", serde_json::json!(username));
+    // api_key assente o vuota significa "mantieni quella gia' salvata".
+    let new_key = api_key
+        .map(|key| key.trim().to_string())
+        .filter(|key| !key.is_empty());
+
+    if let Some(key) = &new_key {
+        let blob = secret::protect(key)?;
+        store.set(API_KEY_ENC, serde_json::json!(blob));
+        // Non deve restare nessuna copia in chiaro, nemmeno da versioni precedenti.
+        store.delete("api_key");
+    }
+
+    store.set("username", serde_json::json!(username.clone()));
     store.save().map_err(|e| e.to_string())?;
+
+    if let Some(key) = new_key {
+        *state.api_key.lock().unwrap() = Some(key);
+    }
+    *state.username.lock().unwrap() = Some(username);
 
     Ok(())
 }
 
+#[derive(Serialize)]
+pub struct CredentialsInfo {
+    /// Username RetroAchievements salvato, se presente.
+    pub username: Option<String>,
+    /// Indica solo *se* esiste una API key, senza mai restituirla al frontend.
+    pub has_api_key: bool,
+}
+
 #[tauri::command]
-fn get_credentials(state: tauri::State<AppState>) -> (Option<String>, Option<String>) {
-    let api_key = state.api_key.lock().unwrap().clone();
-    let username = state.username.lock().unwrap().clone();
-    (api_key, username)
+fn get_credentials(state: tauri::State<AppState>) -> CredentialsInfo {
+    let has_api_key = state
+        .api_key
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|key| !key.is_empty())
+        .unwrap_or(false);
+
+    CredentialsInfo {
+        username: state.username.lock().unwrap().clone(),
+        has_api_key,
+    }
 }
 
 #[tauri::command]
@@ -592,13 +743,47 @@ pub fn run() {
             get_emulators
         ])
         .setup(|app| {
-            let store = app.store("credentials.json")?;
+            let store = app.store(CREDENTIALS_STORE)?;
             let state = app.state::<AppState>();
 
-            if let Some(api_key) = store
-                .get("api_key")
-                .and_then(|v| v.as_str().map(String::from))
-            {
+            // 1. Chiave già cifrata: la decifriamo con DPAPI (utente/macchina corrente).
+            let mut api_key = store
+                .get(API_KEY_ENC)
+                .and_then(|v| serde_json::from_value::<Vec<u8>>(v).ok())
+                .and_then(|blob| match secret::unprotect(&blob) {
+                    Ok(key) if !key.is_empty() => Some(key),
+                    Ok(_) => None,
+                    Err(e) => {
+                        eprintln!("API key salvata non decifrabile: {}", e);
+                        None
+                    }
+                });
+
+            // 2. Migrazione: le versioni precedenti salvavano la chiave in chiaro.
+            if api_key.is_none() {
+                let legacy = store
+                    .get("api_key")
+                    .and_then(|v| v.as_str().map(String::from))
+                    .filter(|key| !key.is_empty());
+
+                if let Some(plain) = legacy {
+                    match secret::protect(&plain) {
+                        Ok(blob) => {
+                            store.set(API_KEY_ENC, serde_json::json!(blob));
+                            store.delete("api_key");
+                            match store.save() {
+                                Ok(_) => api_key = Some(plain),
+                                Err(e) => eprintln!("Migrazione API key fallita: {}", e),
+                            }
+                        }
+                        // Se la cifratura non riesce teniamo quella in chiaro: meglio
+                        // funzionare che perdere le credenziali dell'utente.
+                        Err(e) => eprintln!("Cifratura API key fallita: {}", e),
+                    }
+                }
+            }
+
+            if let Some(api_key) = api_key {
                 *state.api_key.lock().unwrap() = Some(api_key);
             }
             if let Some(username) = store
