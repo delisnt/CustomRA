@@ -2,6 +2,7 @@ import Dashboard from "./components/Dashboard/Dashboard";
 import ErrorBoundary from "./components/ErrorBoundary/ErrorBoundary";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import Overlay from "./pages/Overlay";
+import ToastLab from "./pages/ToastLab";
 
 const router = createBrowserRouter([
   {
@@ -12,6 +13,10 @@ const router = createBrowserRouter([
     path: "/overlay",
     Component: Overlay,
   },
+  // Banco di prova visivo dei toast: non esiste nella build di produzione.
+  ...(import.meta.env.DEV
+    ? [{ path: "/toast-lab", Component: ToastLab }]
+    : []),
 ]);
 
 function App() {

@@ -75,11 +75,21 @@ leggono `settings.style` e prendono classi e testi da
 Aggiungere uno stile significa aggiungere una voce alla tabella, non un nuovo
 componente.
 
-`AchievementToastContainer` è il wrapper comune: applica colore, font,
+`AchievementToastContainer` è il wrapper comune: applica font,
 larghezza/altezza dalle impostazioni e l'animazione di entrata/uscita
 (Framer Motion). La direzione dell'animazione dipende dalla posizione scelta:
 entra dal lato in cui apparirà il toast. `disableEntryAnimation` è usato dalle
-anteprime statiche.
+anteprime statiche; con `prefers-reduced-motion` l'animazione diventa una
+semplice dissolvenza.
+
+Il container calcola anche due variabili CSS usate dai temi: `--toast-pad`
+(spazio orizzontale) e `--toast-badge` (lato del badge), derivate da altezza e
+font. I testi dei temi usano `em`, quindi **fontSize scala anche PS4, PS5 e
+Xbox 360**, non solo il classico. `backgroundColor` e `textColor` restano solo
+per il classico.
+
+PS4 e PS5 mostrano il trofeo del grado come una piccola medaglia sul badge; lo
+stile Xbox 360 non lo usa e mette il gamerscore a destra.
 
 `ToastQueue` posiziona la pila con `position: fixed` in base a
 `settings.position` (8 posizioni) e a `offsetX`/`offsetY`.
@@ -146,9 +156,12 @@ Preset disponibili (`src/constants/toastPresets.ts`): **Classico**, **Neon**,
 **Minimal**, **Retro CRT**. Un preset sovrascrive *tutte* le impostazioni,
 posizione inclusa.
 
-I colori e le dimensioni si applicano solo allo stile `classic`; PS4, PS5 e
-Xbox 360 hanno il loro layout fisso e usano comunque larghezza/altezza animate
-dal container.
+`backgroundColor` e `textColor` si applicano solo allo stile `classic`. Font,
+larghezza e altezza valgono per tutti gli stili: nei temi console badge e testi
+si ridimensionano di conseguenza.
+
+In sviluppo la rotta `/toast-lab` (solo con `npm run dev`) mostra tutti gli
+stili a tre dimensioni, utile per confronti e screenshot.
 
 ## Icone e trofei
 
@@ -160,7 +173,8 @@ dal container.
 | 11–20 | argento |
 | > 20 | oro |
 
-Lo stile Xbox 360 non usa il trofeo: mostra i punti come `NG`.
+PS4 e PS5 usano il trofeo come medaglia sul badge; lo stile Xbox 360 non usa
+il trofeo: mostra i punti come `NG`.
 
 ## Dashboard
 

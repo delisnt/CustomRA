@@ -17,7 +17,7 @@ function settings(style: ToastStyleKind) {
 
 describe("AchievementToast", () => {
   it("mostra il layout classico con trofeo e punti", () => {
-    render(
+    const { container } = render(
       <AchievementToast
         {...achievement}
         settings={settings("classic")}
@@ -27,13 +27,13 @@ describe("AchievementToast", () => {
 
     expect(screen.getByText("First Blood")).toBeInTheDocument();
     expect(screen.getByText("Defeat your first enemy")).toBeInTheDocument();
-    expect(screen.getByAltText("badge")).toBeInTheDocument();
-    expect(screen.getByAltText("trophy")).toBeInTheDocument();
+    // Badge e trofeo: entrambi decorativi, il testo accanto li descrive.
+    expect(container.querySelectorAll("img")).toHaveLength(2);
     expect(screen.getByText("10")).toBeInTheDocument();
   });
 
-  it("usa le etichette PS4 e PS5", () => {
-    const { rerender } = render(
+  it("usa le etichette PS4 e PS5 con il trofeo come medaglia sul badge", () => {
+    const { container, rerender } = render(
       <AchievementToast
         {...achievement}
         settings={settings("ps4")}
@@ -41,6 +41,7 @@ describe("AchievementToast", () => {
       />,
     );
     expect(screen.getByText("Trofeo sbloccato")).toBeInTheDocument();
+    expect(container.querySelectorAll("img")).toHaveLength(2);
 
     rerender(
       <AchievementToast
@@ -50,10 +51,11 @@ describe("AchievementToast", () => {
       />,
     );
     expect(screen.getByText("Trofeo ottenuto")).toBeInTheDocument();
+    expect(container.querySelectorAll("img")).toHaveLength(2);
   });
 
-  it("mostra i punti come G nello stile Xbox 360", () => {
-    render(
+  it("mostra i punti come G nello stile Xbox 360, senza trofeo", () => {
+    const { container } = render(
       <AchievementToast
         {...achievement}
         settings={settings("xbox360")}
@@ -63,6 +65,25 @@ describe("AchievementToast", () => {
 
     expect(screen.getByText("Obiettivo sbloccato")).toBeInTheDocument();
     expect(screen.getByText("10G")).toBeInTheDocument();
-    expect(screen.queryByAltText("trophy")).not.toBeInTheDocument();
+    // Solo il badge: il grado non si mostra, il gamerscore basta.
+    expect(container.querySelectorAll("img")).toHaveLength(1);
+  });
+
+  it("scala la dimensione del toast e del badge con fontSize", () => {
+    const { container } = render(
+      <AchievementToast
+        {...achievement}
+        settings={{ ...settings("ps5"), fontSize: 20 }}
+        disableEntryAnimation
+      />,
+    );
+
+    const toast = container.firstElementChild as HTMLElement;
+    expect(toast.style.fontSize).toBe("20px");
+    // Con font 14 il badge è circa 43px; a 20 deve crescere.
+    const badge = Number.parseFloat(
+      toast.style.getPropertyValue("--toast-badge"),
+    );
+    expect(badge).toBeGreaterThan(43);
   });
 });
