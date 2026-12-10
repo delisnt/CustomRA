@@ -56,7 +56,9 @@ variabili d'ambiente (vedi [backend.md](backend.md#test)).
 **CI**: `.github/workflows/ci.yml` esegue su ogni push/PR `npm ci`,
 `npm run lint`, `typecheck`, `npm test`, `npm run build` su Ubuntu e
 `cargo fmt --check`, `cargo clippy --all-targets -- -D clippy::correctness`,
-`cargo test` su Windows.
+`cargo test` su Windows; un job `build` compila l'app con
+`npm run tauri build -- --debug --no-bundle` per intercettare anche i
+disallineamenti di versione tra crate Rust e pacchetti npm.
 
 ## Build
 
@@ -70,6 +72,19 @@ installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 - `identifier`: `com.danie.customRA`
 - titolo finestra principale: `customRA`
 - `bundle.targets`: `["nsis"]` (solo Windows; nessun bundle macOS/Linux)
+
+## Rilascio
+
+La versione è unica in tre posti e va aggiornata insieme: `package.json`,
+`src-tauri/tauri.conf.json` e `src-tauri/Cargo.toml`.
+
+1. Aggiorna la versione e aggiungi la sezione corrispondente in
+   [`CHANGELOG.md`](../CHANGELOG.md).
+2. Fai il merge su `main` e crea il tag: `git tag v0.1.0` e
+   `git push origin v0.1.0`.
+3. Il workflow `.github/workflows/release.yml` compila su Windows e crea una
+   **release draft** con l'installer NSIS.
+4. Controlla la draft su GitHub e pubblicala.
 
 ## Prima esecuzione
 
@@ -94,6 +109,7 @@ installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 | Nessun toast quando l'app non è in primo piano | è voluto: l'overlay si nasconde sopra altre applicazioni e ricompare quando torni al gioco |
 | Badge o icone non visibili | la CSP blocca un host: aggiungi il dominio a `img-src` in `tauri.conf.json` |
 | `cargo test` non compila | stai compilando fuori da Windows: il codice usa `winapi` e `crypt32` |
+| `error calling dlltool 'dlltool.exe'` | la toolchain attiva è GNU: `rustup default stable-x86_64-pc-windows-msvc` (serve il target MSVC) |
 | Due overlay | non dovrebbe più accadere: l'app è a istanza singola e la seconda apertura porta in primo piano la prima |
 
 I log del backend vanno su stderr e su file: in sviluppo si vedono nel

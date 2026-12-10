@@ -72,8 +72,8 @@ cd src-tauri && cargo test      # backend (parsing log, trigger, env vars)
 ```
 
 La CI in `.github/workflows/ci.yml` esegue lint, typecheck, test frontend e
-build su Ubuntu, più `cargo fmt --check`, `cargo clippy` e `cargo test` su
-Windows.
+build su Ubuntu, più `cargo fmt --check`, `cargo clippy`, `cargo test` e una
+build completa dell'app Tauri su Windows.
 
 ## Struttura
 
@@ -98,3 +98,5 @@ src-tauri/src/          backend Rust
 
 Documentazione completa in [`docs/`](docs/README.md): architettura, backend
 Rust, frontend React, configurazione e guida allo sviluppo.
+
+Le novità di ogni versione sono in [`CHANGELOG.md`](CHANGELOG.md).
