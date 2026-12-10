@@ -23,19 +23,24 @@ class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-400 p-6 text-center">
-          <h1 className="text-xl font-bold">Qualcosa è andato storto</h1>
-          <p className="max-w-md text-sm">
-            Riavvia customRA. Se il problema continua, apri la cartella dei log
-            da Impostazioni → Diagnostica.
-          </p>
-          <button
-            type="button"
-            onClick={() => this.setState({ hasError: false })}
-            className="bg-slate-200 rounded px-3 py-1"
-          >
-            Riprova
-          </button>
+        <div className="flex min-h-screen items-center justify-center bg-ink-900 p-6">
+          <div className="hud-frame panel flex max-w-md flex-col items-center gap-4 p-8 text-center">
+            <span className="status-dot bg-danger" />
+            <h1 className="font-display text-xl font-semibold tracking-tight">
+              Qualcosa è andato storto
+            </h1>
+            <p className="text-sm leading-relaxed text-fg-muted">
+              Riavvia customRA. Se il problema continua, apri la cartella dei
+              log da Impostazioni → Diagnostica.
+            </p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false })}
+              className="btn-primary"
+            >
+              Riprova
+            </button>
+          </div>
         </div>
       );
     }

@@ -13,19 +13,24 @@ function LogSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-2 max-w-sm">
-      <p className="text-sm text-slate-600">
+    <div className="flex max-w-md flex-col gap-3">
+      <p className="text-sm leading-relaxed text-fg-muted">
         I messaggi del backend vengono salvati in un file di log nella cartella
         dati dell'app, così un errore non resta solo nel terminale.
       </p>
       <button
         type="button"
         onClick={openLogFolder}
-        className="bg-slate-200 rounded px-3 py-1 w-fit"
+        className="btn-secondary w-fit"
       >
         Apri cartella log
       </button>
-      {error && <span className="text-red-600 text-sm">{error}</span>}
+      {error && (
+        <span className="flex items-center gap-2 text-sm text-danger">
+          <span className="status-dot bg-danger" />
+          {error}
+        </span>
+      )}
     </div>
   );
 }

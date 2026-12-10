@@ -65,14 +65,19 @@ describe("Dashboard", () => {
       listeners.get("game-loaded")?.({ payload: gameStatus });
     });
     expect(await screen.findByText("Sonic")).toBeInTheDocument();
-    expect(screen.getByText("2/10 obiettivi sbloccati")).toBeInTheDocument();
+    // Il conteggio è spezzato in span per dare risalto ai numeri.
+    expect(screen.getByText(/obiettivi sbloccati/)).toHaveTextContent(
+      "2/10 obiettivi sbloccati",
+    );
 
     act(() => {
       listeners.get("game-progress-updated")?.({
         payload: { ...gameStatus, unlocked: 3 },
       });
     });
-    expect(screen.getByText("3/10 obiettivi sbloccati")).toBeInTheDocument();
+    expect(screen.getByText(/obiettivi sbloccati/)).toHaveTextContent(
+      "3/10 obiettivi sbloccati",
+    );
 
     act(() => {
       listeners.get("game-unloaded")?.({ payload: null });

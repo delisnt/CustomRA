@@ -14,7 +14,11 @@
       {
         "title": "customRA",
         "width": 800,
-        "height": 600
+        "height": 600,
+        "minWidth": 720,
+        "minHeight": 560,
+        "theme": "Dark",
+        "backgroundColor": "#10161b"
       },
       {
         "label": "overlay",

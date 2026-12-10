@@ -6,6 +6,7 @@ import {
   ToastStyleKind,
 } from "../types";
 import cheevoBadge from "../assets/cheevo.png";
+import { TOAST_STYLE_COLORS } from "../constants/toastThemes";
 
 /**
  * Banco di prova visivo per i toast, disponibile solo in sviluppo su
@@ -49,7 +50,14 @@ function settingsFor(
   width: number,
   height: number,
 ): ToastSettings {
-  return { ...DEFAULT_TOAST_SETTINGS, style, fontSize, width, height };
+  return {
+    ...DEFAULT_TOAST_SETTINGS,
+    style,
+    ...TOAST_STYLE_COLORS[style],
+    fontSize,
+    width,
+    height,
+  };
 }
 
 function SizeRow({
@@ -79,13 +87,13 @@ function SizeRow({
 function StyleSection({ style, name }: { style: ToastStyleKind; name: string }) {
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+      <h2 className="font-display text-sm font-semibold text-fg-muted">
         {name}
       </h2>
       <div className="flex flex-col gap-5">
         {SIZES.map((size) => (
           <div key={size.name} className="flex flex-col gap-1.5">
-            <span className="text-[11px] text-slate-500">
+            <span className="font-mono text-[11px] text-fg-faint">
               {size.name} · {size.width}×{size.height}, font {size.fontSize}
             </span>
             <SizeRow
@@ -106,16 +114,12 @@ function ToastLab() {
   const styles = only ? STYLES.filter((s) => s.id === only) : STYLES;
 
   return (
-    <div
-      className="min-h-screen p-10 text-white"
-      style={{
-        background:
-          "radial-gradient(1200px 600px at 20% 0%, #24405c 0%, #121a24 45%, #0b0f14 100%)",
-      }}
-    >
+    <div className="min-h-screen bg-ink-950 p-10 text-fg">
       <header className="mb-10">
-        <h1 className="text-lg font-semibold">Banco di prova dei toast</h1>
-        <p className="text-sm text-slate-400">
+        <h1 className="font-display text-lg font-semibold">
+          Banco di prova dei toast
+        </h1>
+        <p className="text-sm text-fg-muted">
           Solo in sviluppo. Ogni stile è mostrato a tre dimensioni.
         </p>
       </header>

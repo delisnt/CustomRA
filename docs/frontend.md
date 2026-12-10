@@ -52,6 +52,7 @@ Dashboard
 ├── Sidebar                  sezioni "dashboard" e "settings"
 ├── sezione dashboard        gioco corrente + pulsanti di simulazione
 └── SettingsPage
+    ├── SettingsSection      titolo + descrizione + pannello
     ├── CredentialsForm      username + API key
     ├── ToastSettingsForm     aspetto dei toast
     │   └── ToastPreview      anteprima statica dei toast
@@ -67,6 +68,34 @@ Overlay
         └── AchievementToastContainer + tema da toastThemes
 ```
 
+## Aspetto della GUI
+
+Dashboard e Impostazioni hanno un tema scuro da console, definito in
+`tailwind.config.js` e in `src/index.css`.
+
+| Token | Valore | Uso |
+|---|---|---|
+| `ink-900` / `ink-850` | `#10161b` / `#131b21` | sfondo finestra e pannelli |
+| `ink-700` / `ink-600` | `#1e2932` / `#2a3742` | linee e bordi |
+| `fg` / `fg-muted` / `fg-faint` | `#e6edf3` / `#93a4b3` / `#7b8c9a` | testo, testo secondario, note |
+| `ps` | `#3f9be0` | azioni, selezione, barra progressi |
+| `live` / `warn` / `danger` | `#8fc74a` / `#e3a64a` / `#e06060` | stato watcher e feedback |
+
+I font sono quelli di Windows, così l'app resta utilizzabile offline:
+**Bahnschrift** per titoli e intestazioni (`font-display`), **Segoe UI
+Variable** per il testo (`font-sans`), **Cascadia Mono** per numeri, percorsi e
+metadati (`font-mono`).
+
+Le classi condivise stanno in `src/index.css` (`@layer components`): `.field`,
+`.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`, `.label`,
+`.panel`, `.meta`, `.hud-frame`. Il pannello del gioco usa `.hud-frame` per i
+due angoli in accento e una barra di avanzamento con tacche; le altre sezioni
+sono piatte, separate da linee.
+
+Il `body` non ha sfondo: la finestra `overlay` deve restare trasparente. Lo
+sfondo scuro della finestra principale viene da `main` e da
+`backgroundColor`/`theme` in `tauri.conf.json`.
+
 ### Toast
 
 `AchievementToast` e `GameStatusToast` sono **un solo componente per tipo**:
@@ -76,17 +105,24 @@ Aggiungere uno stile significa aggiungere una voce alla tabella, non un nuovo
 componente.
 
 `AchievementToastContainer` è il wrapper comune: applica font,
-larghezza/altezza dalle impostazioni e l'animazione di entrata/uscita
-(Framer Motion). La direzione dell'animazione dipende dalla posizione scelta:
-entra dal lato in cui apparirà il toast. `disableEntryAnimation` è usato dalle
-anteprime statiche; con `prefers-reduced-motion` l'animazione diventa una
-semplice dissolvenza.
+larghezza/altezza e colori dalle impostazioni, oltre all'animazione di
+entrata/uscita (Framer Motion). La direzione dell'animazione dipende dalla
+posizione scelta: entra dal lato in cui apparirà il toast.
+`disableEntryAnimation` è usato dalle anteprime statiche; con
+`prefers-reduced-motion` l'animazione diventa una semplice dissolvenza.
 
-Il container calcola anche due variabili CSS usate dai temi: `--toast-pad`
-(spazio orizzontale) e `--toast-badge` (lato del badge), derivate da altezza e
-font. I testi dei temi usano `em`, quindi **fontSize scala anche PS4, PS5 e
-Xbox 360**, non solo il classico. `backgroundColor` e `textColor` restano solo
-per il classico.
+Il container calcola variabili CSS usate dai temi: `--toast-pad` (spazio
+orizzontale) e `--toast-badge` (lato del badge), derivate da altezza e font;
+`--toast-bg`, `--toast-text` e `--toast-accent` vengono invece dalle
+impostazioni. I testi dei temi usano `em`, quindi **fontSize scala anche PS4,
+PS5 e Xbox 360**, non solo il classico. I temi applicano i colori tramite
+queste variabili: niente tinte fisse, così ogni stile è personalizzabile.
+
+Lo sfondo di PS4 e Xbox 360 è una sfumatura derivata da `--toast-bg` con
+`color-mix()`, così resta fedele allo stile anche cambiando colore. Il colore
+d'accento colora la barra laterale PS4, la barra superiore e il gamerscore
+Xbox 360, le etichette PS4/PS5 e i punti nel classico; le descrizioni usano il
+colore del testo con opacità ridotta.
 
 PS4 e PS5 mostrano il trofeo del grado come una piccola medaglia sul badge; lo
 stile Xbox 360 non lo usa e mette il gamerscore a destra.
@@ -149,16 +185,23 @@ Campi (`ToastSettings`):
 | `fontSize` | 14 | 10–32 |
 | `width` | 384 | 200–600 |
 | `height` | 64 | 40–160 |
-| `backgroundColor` | `#000000` | solo stile `classic` |
-| `textColor` | `#ffffff` | solo stile `classic` |
+| `backgroundColor` | dipende dallo stile | tutti gli stili |
+| `textColor` | dipende dallo stile | tutti gli stili |
+| `accentColor` | dipende dallo stile | tutti gli stili |
+
+I colori di partenza di ogni stile sono in `TOAST_STYLE_COLORS`
+(`src/constants/toastThemes.ts`): classico nero/bianco, PS4 blu, PS5 bianco,
+Xbox 360 verde. `normalizeToastSettings()` completa le impostazioni salvate
+prima dell'introduzione di `accentColor` usando la tavolozza dello stile.
 
 Preset disponibili (`src/constants/toastPresets.ts`): **Classico**, **Neon**,
 **Minimal**, **Retro CRT**. Un preset sovrascrive *tutte* le impostazioni,
 posizione inclusa.
 
-`backgroundColor` e `textColor` si applicano solo allo stile `classic`. Font,
-larghezza e altezza valgono per tutti gli stili: nei temi console badge e testi
-si ridimensionano di conseguenza.
+Scegliere uno stile nel form riporta i colori alla tavolozza di quello stile;
+il pulsante **Ripristina i colori dello stile** fa la stessa cosa senza
+cambiare stile. Font, larghezza e altezza valgono per tutti gli stili: nei temi
+console badge e testi si ridimensionano di conseguenza.
 
 In sviluppo la rotta `/toast-lab` (solo con `npm run dev`) mostra tutti gli
 stili a tre dimensioni, utile per confronti e screenshot.

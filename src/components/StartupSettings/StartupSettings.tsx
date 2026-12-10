@@ -26,20 +26,42 @@ function StartupSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={enabled ?? false}
-          disabled={enabled === null}
-          onChange={(e) => toggle(e.target.checked)}
-        />
-        <span className="text-sm">Avvia customRA con Windows</span>
+    <div className="flex flex-col gap-3">
+      <label className="flex items-center justify-between gap-4">
+        <span className="flex flex-col gap-1">
+          <span className="text-sm font-medium">
+            Avvia customRA con Windows
+          </span>
+          <span className="text-xs leading-relaxed text-fg-muted">
+            L'app parte ridotta nella tray e continua a seguire i log.
+          </span>
+        </span>
+
+        <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+          <input
+            type="checkbox"
+            className="peer sr-only"
+            checked={enabled ?? false}
+            disabled={enabled === null}
+            onChange={(e) => toggle(e.target.checked)}
+          />
+          <span
+            aria-hidden="true"
+            className="h-6 w-11 rounded-full border border-ink-600 bg-ink-800 transition-colors peer-checked:border-ps/60 peer-checked:bg-ps/25 peer-focus-visible:ring-2 peer-focus-visible:ring-ps/50 peer-disabled:opacity-50"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-fg-muted transition-transform peer-checked:translate-x-5 peer-checked:bg-ps peer-disabled:opacity-50"
+          />
+        </span>
       </label>
-      <span className="text-xs text-slate-500">
-        L'app parte ridotta nella tray e continua a seguire i log.
-      </span>
-      {error && <span className="text-red-600 text-sm">{error}</span>}
+
+      {error && (
+        <span className="flex items-center gap-2 text-sm text-danger">
+          <span className="status-dot bg-danger" />
+          {error}
+        </span>
+      )}
     </div>
   );
 }

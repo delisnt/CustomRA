@@ -101,46 +101,52 @@ function CredentialsForm() {
     }
   };
 
+  const message = saved ? "Salvato ✓" : feedback?.text;
+  const messageOk = saved ? true : feedback?.ok;
+
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3 max-w-sm">
-      <label className="flex flex-col gap-1">
-        <span className="text-sm">Username RetroAchievements</span>
+    <form onSubmit={handleSubmit} className="flex max-w-md flex-col gap-4">
+      <label className="flex flex-col gap-1.5">
+        <span className="label">Username RetroAchievements</span>
         <input
           type="text"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          className="border rounded px-2 py-1"
+          className="field"
+          autoComplete="username"
         />
       </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-sm">API Key</span>
+
+      <label className="flex flex-col gap-1.5">
+        <span className="label">API Key</span>
         <input
           type="password"
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder={
-            hasSavedKey ? "•••••••• (chiave già salvata)" : "Inserisci la API key"
+            hasSavedKey
+              ? "•••••••• (chiave già salvata)"
+              : "Inserisci la API key"
           }
-          className="border rounded px-2 py-1"
+          className="field field-mono"
+          autoComplete="off"
         />
-        <span className="text-xs text-slate-500">
+        <span className="text-xs leading-relaxed text-fg-faint">
           {hasSavedKey
             ? "Una chiave è già salvata e cifrata dal sistema operativo. Lascia il campo vuoto per non cambiarla."
             : "Viene salvata cifrata tramite Windows DPAPI, mai in chiaro su disco."}
         </span>
       </label>
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          className="bg-blue-600 text-white rounded px-3 py-1"
-        >
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" className="btn-primary">
           Salva
         </button>
         <button
           type="button"
           onClick={handleVerify}
           disabled={verifying}
-          className="bg-slate-200 rounded px-3 py-1 disabled:opacity-60"
+          className="btn-secondary"
         >
           {verifying ? "Verifica in corso..." : "Verifica credenziali"}
         </button>
@@ -148,19 +154,26 @@ function CredentialsForm() {
           <button
             type="button"
             onClick={handleDelete}
-            className="text-red-600 rounded px-3 py-1 hover:bg-red-50"
+            className="btn-danger ml-auto"
           >
             Rimuovi credenziali
           </button>
         )}
       </div>
-      {saved && <span className="text-green-600 text-sm">Salvato ✓</span>}
-      {feedback && (
-        <span
-          className={`text-sm ${feedback.ok ? "text-green-600" : "text-red-600"}`}
+
+      {message && (
+        <p
+          role="status"
+          aria-live="polite"
+          className={`flex items-center gap-2 text-sm ${
+            messageOk ? "text-live" : "text-danger"
+          }`}
         >
-          {feedback.text}
-        </span>
+          <span
+            className={`status-dot ${messageOk ? "bg-live" : "bg-danger"}`}
+          />
+          {message}
+        </p>
       )}
     </form>
   );

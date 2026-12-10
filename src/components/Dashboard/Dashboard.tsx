@@ -3,8 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { achievements } from "../../mocks";
 import { Achievement, GameStatus, WatcherStatus } from "../../types";
+import { checkTrophy } from "../../utils/utils";
 import Sidebar from "../Sidebar/Sidebar";
 import SettingsPage from "../../pages/SettingsPage";
+import cheevoBadge from "../../assets/cheevo.png";
 
 type CredentialsInfo = {
   username: string | null;
@@ -12,30 +14,135 @@ type CredentialsInfo = {
 };
 
 const STATUS_DOT: Record<WatcherStatus["kind"], string> = {
-  watching: "bg-green-600",
-  waiting: "bg-amber-500",
-  error: "bg-red-600",
+  watching: "bg-live",
+  waiting: "bg-warn",
+  error: "bg-danger",
+};
+
+const STATUS_LABEL: Record<WatcherStatus["kind"], string> = {
+  watching: "attivo",
+  waiting: "in attesa",
+  error: "errore",
 };
 
 const HISTORY_LIMIT = 20;
 
+function SectionRule({ title, meta }: { title: string; meta?: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <h2 className="font-display text-sm font-semibold tracking-tight text-fg">
+        {title}
+      </h2>
+      <span className="h-px flex-1 bg-ink-700" />
+      {meta && <span className="meta">{meta}</span>}
+    </div>
+  );
+}
+
+function GamePanel({ game }: { game: GameStatus | null }) {
+  const percent =
+    game && game.total > 0
+      ? Math.min(100, Math.round((game.unlocked / game.total) * 100))
+      : 0;
+
+  return (
+    <section className="hud-frame panel p-5">
+      <div className="flex items-start gap-4">
+        {game?.game_icon ? (
+          <img
+            src={game.game_icon}
+            alt={game.game_title}
+            className="h-16 w-16 shrink-0 rounded-md border border-ink-600 object-cover"
+          />
+        ) : (
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-ink-600 bg-ink-950">
+            <img
+              src={cheevoBadge}
+              alt=""
+              className="h-9 w-9 opacity-40 grayscale"
+            />
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="min-w-0 truncate font-display text-[22px] font-semibold leading-tight tracking-tight">
+              {game ? game.game_title : "Nessun gioco rilevato"}
+            </h2>
+            {game?.hardcore && (
+              <span className="shrink-0 rounded border border-danger/40 bg-danger/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-danger">
+                Hardcore
+              </span>
+            )}
+          </div>
+
+          {game && game.total > 0 ? (
+            <>
+              <p className="mt-3 text-sm text-fg-muted">
+                <span className="font-mono text-base text-fg">
+                  {game.unlocked}/{game.total}
+                </span>{" "}
+                obiettivi sbloccati
+              </p>
+              <div
+                className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-700"
+                role="progressbar"
+                aria-label="Obiettivi sbloccati"
+                aria-valuenow={game.unlocked}
+                aria-valuemin={0}
+                aria-valuemax={game.total}
+              >
+                <div
+                  className="h-full rounded-full bg-ps transition-[width] duration-500"
+                  style={{
+                    width: `${percent}%`,
+                    backgroundImage:
+                      "repeating-linear-gradient(90deg, transparent 0 7px, rgba(16,22,27,0.45) 7px 9px)",
+                  }}
+                />
+              </div>
+            </>
+          ) : (
+            !game && (
+              <p className="mt-2 text-sm text-fg-muted">
+                Avvia un emulatore configurato: lo stato compare qui da solo.
+              </p>
+            )
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function HistoryRow({ achievement }: { achievement: Achievement }) {
   return (
-    <div className="flex items-center gap-3 bg-slate-300 rounded px-3 py-2">
-      {achievement.badge && (
+    <div className="flex items-center gap-3 border-t border-ink-700/70 py-2.5 first:border-t-0">
+      {achievement.badge ? (
         <img
           src={achievement.badge}
           alt=""
-          className="w-9 h-9 rounded shrink-0"
+          className="h-10 w-10 shrink-0 rounded-md border border-ink-600 object-cover"
         />
+      ) : (
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-ink-600 bg-ink-950">
+          <img src={cheevoBadge} alt="" className="h-6 w-6 opacity-50" />
+        </div>
       )}
-      <div className="flex flex-col min-w-0 flex-1">
-        <span className="text-sm font-semibold truncate">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm font-medium">
           {achievement.title}
         </span>
-        <span className="text-xs truncate">{achievement.description}</span>
+        <span className="truncate text-xs text-fg-muted">
+          {achievement.description}
+        </span>
       </div>
-      <span className="text-xs font-bold shrink-0">{achievement.points}</span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        <img src={checkTrophy(achievement.points)} alt="" className="h-4 w-4" />
+        <span className="font-mono text-xs text-fg-muted">
+          {achievement.points}
+        </span>
+      </span>
     </div>
   );
 }
@@ -151,126 +258,160 @@ function Dashboard() {
     );
 
   const statusList = Object.values(watchStatuses);
+  const isSettings = activeSection === "settings";
 
   return (
-    <main className="bg-slate-400 min-h-screen flex">
+    <main className="flex h-screen overflow-hidden bg-ink-900">
       <Sidebar active={activeSection} onSelect={setActiveSection} />
 
-      <div className="flex-1 flex flex-col items-center justify-start gap-5 p-6">
-        {activeSection === "dashboard" && (
-          <>
-            <span className="font-bold text-4xl">
-              Custom Retro Achievements
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-ink-700/80 bg-ink-900/90 px-6 py-4 backdrop-blur md:px-8">
+          <div className="flex min-w-0 flex-col">
+            <h1 className="font-display text-xl font-semibold tracking-tight">
+              {isSettings ? "Impostazioni" : "Dashboard"}
+            </h1>
+            <p className="truncate text-xs text-fg-muted">
+              {isSettings
+                ? "Credenziali, emulatori e aspetto dei toast"
+                : "Stato della sessione e ultimi sblocchi"}
+            </p>
+          </div>
+
+          {!isSettings && hasApiKey !== null && (
+            <span
+              className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium ${
+                hasApiKey
+                  ? "border-live/30 bg-live/10 text-live"
+                  : "border-warn/30 bg-warn/10 text-warn"
+              }`}
+            >
+              <span
+                className={`status-dot ${hasApiKey ? "bg-live" : "bg-warn"}`}
+              />
+              {hasApiKey ? "Account collegato" : "API key mancante"}
             </span>
+          )}
+        </header>
 
-            <section className="flex items-center gap-3 bg-slate-300 rounded-lg px-4 py-3 w-full max-w-lg">
-              {game?.game_icon && (
-                <img
-                  src={game.game_icon}
-                  alt={game.game_title}
-                  className="w-12 h-12 rounded"
-                />
-              )}
-              <div className="flex flex-col min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-extrabold text-xl truncate">
-                    {game ? game.game_title : "Nessun gioco rilevato"}
-                  </span>
-                  {game?.hardcore && (
-                    <span className="text-[10px] uppercase tracking-wide bg-red-700 text-white rounded px-1.5 py-0.5 font-bold shrink-0">
-                      Hardcore
-                    </span>
-                  )}
-                </div>
-                {game && game.total > 0 && (
-                  <span className="text-sm">
-                    {game.unlocked}/{game.total} obiettivi sbloccati
-                  </span>
-                )}
-              </div>
-            </section>
+        <div className="min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 py-6 md:px-8">
+            {!isSettings && (
+              <>
+                <GamePanel game={game} />
 
-            {hasApiKey === false && (
-              <div className="bg-amber-200 text-amber-900 rounded px-4 py-2 max-w-lg text-sm">
-                Nessuna API key salvata: gli achievement arriveranno senza
-                titolo né badge.{" "}
-                <button
-                  type="button"
-                  onClick={() => setActiveSection("settings")}
-                  className="underline font-semibold"
-                >
-                  Configura le credenziali
-                </button>
-              </div>
-            )}
-
-            {statusList.length > 0 && (
-              <section className="flex flex-col gap-2 w-full max-w-lg">
-                <h2 className="font-semibold text-lg">Stato emulatori</h2>
-                {statusList.map((status) => (
+                {hasApiKey === false && (
                   <div
-                    key={status.id}
-                    className="flex items-start gap-2 bg-slate-300 rounded px-3 py-2"
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border-y border-r border-warn/30 border-l-2 bg-warn/10 px-4 py-3 text-sm text-warn"
+                    style={{ borderLeftColor: "#e3a64a" }}
                   >
-                    <span
-                      className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${STATUS_DOT[status.kind]}`}
-                    />
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-sm font-semibold">
-                        {status.emulator}
-                      </span>
-                      <span className="text-xs break-all">
-                        {status.message}
-                      </span>
-                    </div>
+                    <span>
+                      Nessuna API key salvata: gli achievement arriveranno senza
+                      titolo né badge.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("settings")}
+                      className="font-semibold underline decoration-warn/40 underline-offset-2 transition-colors hover:decoration-warn"
+                    >
+                      Configura le credenziali
+                    </button>
                   </div>
-                ))}
-              </section>
+                )}
+
+                {statusList.length > 0 && (
+                  <section className="flex flex-col gap-3">
+                    <SectionRule
+                      title="Stato emulatori"
+                      meta={`${statusList.length} ${
+                        statusList.length === 1 ? "emulatore" : "emulatori"
+                      }`}
+                    />
+                    <div className="flex flex-col">
+                      {statusList.map((status) => (
+                        <div
+                          key={status.id}
+                          className="flex items-start gap-3 border-t border-ink-700/70 py-3 first:border-t-0 first:pt-0"
+                        >
+                          <span
+                            className={`status-dot mt-1.5 ${
+                              STATUS_DOT[status.kind]
+                            } ${
+                              status.kind === "watching"
+                                ? "animate-status-pulse"
+                                : ""
+                            }`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="text-sm font-semibold">
+                                {status.emulator}
+                              </span>
+                              <span className="meta shrink-0">
+                                {STATUS_LABEL[status.kind]}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 break-all font-mono text-[11px] text-fg-muted">
+                              {status.message}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                <section className="flex flex-col gap-3">
+                  <SectionRule title="Achievement recenti" />
+                  {history.length === 0 ? (
+                    <div className="rounded-md border border-dashed border-ink-600 px-4 py-8 text-center">
+                      <p className="text-sm text-fg-muted">
+                        Nessun achievement registrato.
+                      </p>
+                      <p className="mt-1 text-xs text-fg-faint">
+                        Gli sblocchi del gioco in corso compariranno qui.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col">
+                      {history.map((achievement) => (
+                        <HistoryRow
+                          key={`${achievement.id}-${achievement.title}`}
+                          achievement={achievement}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {import.meta.env.DEV && (
+                  <details className="panel px-4 py-3 text-sm">
+                    <summary className="cursor-pointer font-medium text-fg-muted marker:text-ps">
+                      Strumenti di sviluppo
+                    </summary>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={simulateAchievement}
+                        className="btn-secondary"
+                      >
+                        Simula achievement
+                      </button>
+                      <button
+                        type="button"
+                        onClick={simulateGameStatus}
+                        className="btn-secondary"
+                      >
+                        Simula stato gioco
+                      </button>
+                    </div>
+                  </details>
+                )}
+              </>
             )}
 
-            <section className="flex flex-col gap-2 w-full max-w-lg pb-8">
-              <h2 className="font-semibold text-lg">Achievement recenti</h2>
-              {history.length === 0 ? (
-                <span className="text-sm text-slate-600">
-                  Nessun achievement registrato.
-                </span>
-              ) : (
-                history.map((achievement) => (
-                  <HistoryRow
-                    key={`${achievement.id}-${achievement.title}`}
-                    achievement={achievement}
-                  />
-                ))
-              )}
-            </section>
-
-            {import.meta.env.DEV && (
-              <details className="text-sm bg-slate-300 rounded px-3 py-2 w-full max-w-lg">
-                <summary className="cursor-pointer font-semibold">
-                  Strumenti di sviluppo
-                </summary>
-                <div className="flex gap-2 mt-2">
-                  <button
-                    type="button"
-                    onClick={simulateAchievement}
-                    className="bg-slate-200 rounded px-2 py-1"
-                  >
-                    Simula achievement
-                  </button>
-                  <button
-                    type="button"
-                    onClick={simulateGameStatus}
-                    className="bg-slate-200 rounded px-2 py-1"
-                  >
-                    Simula stato gioco
-                  </button>
-                </div>
-              </details>
-            )}
-          </>
-        )}
-
-        {activeSection === "settings" && <SettingsPage />}
+            {isSettings && <SettingsPage />}
+          </div>
+        </div>
       </div>
     </main>
   );

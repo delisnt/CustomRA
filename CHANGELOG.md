@@ -4,6 +4,22 @@ Tutte le modifiche rilevanti a customRA. Il formato segue
 [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento
 segue [SemVer](https://semver.org/lang/it/).
 
+## [Non rilasciato]
+
+### Aggiunto
+
+- Colori dei toast personalizzabili per tutti gli stili: sfondo, testo e colore
+  d'accento (barra laterale PS4/Xbox 360, etichette PS4/PS5, punti e
+  gamerscore). Scegliendo uno stile si parte dalla sua tavolozza, con un
+  pulsante per ripristinarla.
+
+### Modificato
+
+- Interfaccia ridisegnata in stile console scura: sidebar con marchio e stato,
+  pannello del gioco con barra di avanzamento a tacche, watcher e storico
+  separati da linee, form e impostazioni uniformati (colori, tipografia,
+  focus). La finestra overlay resta trasparente.
+
 ## [0.1.0] - 2026-12-10
 
 Prima release pubblica: overlay desktop per RetroAchievements su Windows.

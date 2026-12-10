@@ -172,161 +172,209 @@ function EmulatorSettingsForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4 max-w-lg">
-      <div className="flex flex-col gap-3">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
+        {emulators.length === 0 && (
+          <p className="rounded-md border border-dashed border-ink-600 px-4 py-6 text-center text-sm text-fg-muted">
+            Nessun emulatore configurato. Aggiungine uno qui sotto o usa il
+            rilevamento automatico.
+          </p>
+        )}
+
         {emulators.map((emu) => (
-          <div key={emu.id} className="border rounded p-3 flex flex-col gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-sm font-semibold">Nome Emulatore</span>
-              <input
-                type="text"
-                value={emu.name}
-                onChange={(e) => updateEmulator(emu.id, "name", e.target.value)}
-                className="border rounded px-2 py-1"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-sm">Percorso Log</span>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={emu.logPath}
-                  readOnly
-                  placeholder="Nessun file selezionato"
-                  className="border rounded px-2 py-1 flex-1 bg-slate-50 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => handlePickLogFile(emu.id)}
-                  className="bg-slate-200 rounded px-3 py-1 text-sm whitespace-nowrap"
-                >
-                  Sfoglia...
-                </button>
+          <fieldset
+            key={emu.id}
+            className="flex flex-col gap-3 border-t border-ink-700/70 pt-4 first:border-t-0 first:pt-0"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="truncate font-display text-sm font-semibold">
+                  {emu.name || "Nuovo emulatore"}
+                </span>
+                <span className="meta shrink-0">{emu.kind}</span>
               </div>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-sm">
-                Aggancio overlay (per posizionare i toast)
-              </span>
-              <select
-                value={emu.targetKind}
-                onChange={(e) =>
-                  updateEmulator(
-                    emu.id,
-                    "targetKind",
-                    e.target.value as WindowTargetKind,
-                  )
-                }
-                className="border rounded px-2 py-1"
-              >
-                <option value="windowTitle">Titolo finestra</option>
-                <option value="processName">Nome processo</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-sm">
-                {emu.targetKind === "windowTitle"
-                  ? "Titolo finestra (parziale)"
-                  : "Nome processo"}
-              </span>
-              <input
-                type="text"
-                value={emu.targetValue}
-                onChange={(e) =>
-                  updateEmulator(emu.id, "targetValue", e.target.value)
-                }
-                placeholder={
-                  emu.targetKind === "windowTitle"
-                    ? "es. RetroArch"
-                    : "es. pcsx2"
-                }
-                className="border rounded px-2 py-1"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-sm">Tipo (per parsing log)</span>
-              <select
-                value={emu.kind}
-                onChange={(e) =>
-                  updateEmulator(emu.id, "kind", e.target.value as EmulatorKind)
-                }
-                className="border rounded px-2 py-1"
-              >
-                <option value="retroarch">RetroArch</option>
-                <option value="pcsx2">PCSX2</option>
-                <option value="dolphin">Dolphin</option>
-                <option value="custom">Custom</option>
-              </select>
-            </label>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => handleProbe(emu)}
-                disabled={probing[emu.id]}
-                className="bg-slate-200 rounded px-2 py-1 text-sm disabled:opacity-60"
-              >
-                {probing[emu.id] ? "Prova..." : "Prova aggancio"}
-              </button>
               <button
                 type="button"
                 onClick={() => removeEmulator(emu.id)}
-                className="text-red-600 text-sm"
+                className="btn-danger shrink-0 px-2 py-1 text-xs"
               >
                 Rimuovi
               </button>
             </div>
-            {probes[emu.id] && (
-              <div className="text-xs flex flex-col gap-0.5 bg-slate-50 rounded p-2">
-                <span
-                  className={
-                    probes[emu.id].log_exists ? "text-green-700" : "text-red-600"
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5 sm:col-span-2">
+                <span className="label">Nome Emulatore</span>
+                <input
+                  type="text"
+                  value={emu.name}
+                  onChange={(e) =>
+                    updateEmulator(emu.id, "name", e.target.value)
                   }
+                  className="field"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5 sm:col-span-2">
+                <span className="label">Percorso Log</span>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={emu.logPath}
+                    readOnly
+                    placeholder="Nessun file selezionato"
+                    className="field field-mono flex-1 text-fg-muted"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handlePickLogFile(emu.id)}
+                    className="btn-secondary shrink-0 whitespace-nowrap"
+                  >
+                    Sfoglia...
+                  </button>
+                </div>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="label">
+                  Aggancio overlay (per posizionare i toast)
+                </span>
+                <select
+                  value={emu.targetKind}
+                  onChange={(e) =>
+                    updateEmulator(
+                      emu.id,
+                      "targetKind",
+                      e.target.value as WindowTargetKind,
+                    )
+                  }
+                  className="field"
                 >
-                  Log: {probes[emu.id].log_exists ? "trovato" : "non trovato"} (
-                  {probes[emu.id].log_path})
+                  <option value="windowTitle">Titolo finestra</option>
+                  <option value="processName">Nome processo</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="label">
+                  {emu.targetKind === "windowTitle"
+                    ? "Titolo finestra (parziale)"
+                    : "Nome processo"}
+                </span>
+                <input
+                  type="text"
+                  value={emu.targetValue}
+                  onChange={(e) =>
+                    updateEmulator(emu.id, "targetValue", e.target.value)
+                  }
+                  placeholder={
+                    emu.targetKind === "windowTitle"
+                      ? "es. RetroArch"
+                      : "es. pcsx2"
+                  }
+                  className="field field-mono"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5 sm:col-span-2">
+                <span className="label">Tipo (per parsing log)</span>
+                <select
+                  value={emu.kind}
+                  onChange={(e) =>
+                    updateEmulator(
+                      emu.id,
+                      "kind",
+                      e.target.value as EmulatorKind,
+                    )
+                  }
+                  className="field"
+                >
+                  <option value="retroarch">RetroArch</option>
+                  <option value="pcsx2">PCSX2</option>
+                  <option value="dolphin">Dolphin</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => handleProbe(emu)}
+                disabled={probing[emu.id]}
+                className="btn-secondary"
+              >
+                {probing[emu.id] ? "Prova..." : "Prova aggancio"}
+              </button>
+            </div>
+
+            {probes[emu.id] && (
+              <div className="flex flex-col gap-1.5 rounded-md border border-ink-700 bg-ink-950/60 p-3 font-mono text-[11px]">
+                <span
+                  className={`flex items-start gap-2 ${
+                    probes[emu.id].log_exists ? "text-live" : "text-danger"
+                  }`}
+                >
+                  <span
+                    className={`status-dot mt-1 ${
+                      probes[emu.id].log_exists ? "bg-live" : "bg-danger"
+                    }`}
+                  />
+                  <span className="break-all">
+                    Log:{" "}
+                    {probes[emu.id].log_exists ? "trovato" : "non trovato"} (
+                    {probes[emu.id].log_path})
+                  </span>
                 </span>
                 <span
-                  className={
-                    probes[emu.id].window_found
-                      ? "text-green-700"
-                      : "text-amber-600"
-                  }
+                  className={`flex items-start gap-2 ${
+                    probes[emu.id].window_found ? "text-live" : "text-warn"
+                  }`}
                 >
-                  Finestra:{" "}
-                  {probes[emu.id].window_found
-                    ? "trovata"
-                    : "non trovata (emulatore chiuso?)"}
+                  <span
+                    className={`status-dot mt-1 ${
+                      probes[emu.id].window_found ? "bg-live" : "bg-warn"
+                    }`}
+                  />
+                  <span className="break-all">
+                    Finestra:{" "}
+                    {probes[emu.id].window_found
+                      ? "trovata"
+                      : "non trovata (emulatore chiuso?)"}
+                  </span>
                 </span>
                 {probes[emu.id].error && (
-                  <span className="text-red-600">{probes[emu.id].error}</span>
+                  <span className="break-all text-danger">
+                    {probes[emu.id].error}
+                  </span>
                 )}
               </div>
             )}
-          </div>
+          </fieldset>
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-ink-700/70 pt-4">
         <button
           type="button"
           onClick={handleDetect}
           disabled={detecting}
-          className="bg-emerald-600 text-white rounded px-3 py-1 text-sm disabled:opacity-60"
+          className="btn-secondary"
         >
           {detecting ? "Rilevamento..." : "Rileva automaticamente"}
         </button>
         {detectMessage && (
-          <span className="text-xs text-slate-600">{detectMessage}</span>
+          <span className="text-xs text-fg-muted">{detectMessage}</span>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {EMULATOR_PRESETS.map((preset) => (
           <button
             key={preset.name}
             type="button"
             onClick={() => addEmulator(preset)}
-            className="bg-slate-200 rounded px-2 py-1 text-sm"
+            className="btn-secondary px-2.5 py-1 text-xs"
           >
             + {preset.name}
           </button>
@@ -334,24 +382,29 @@ function EmulatorSettingsForm() {
         <button
           type="button"
           onClick={() => addEmulator()}
-          className="bg-slate-200 rounded px-2 py-1 text-sm"
+          className="btn-secondary px-2.5 py-1 text-xs"
         >
           + Custom
         </button>
       </div>
 
-      <button
-        type="submit"
-        className="bg-blue-600 text-white rounded px-3 py-1 w-fit"
-      >
-        Salva
-      </button>
-      {saved && (
-        <span className="text-green-600 text-sm">
-          Salvato ✓ (applicato subito)
-        </span>
-      )}
-      {error && <span className="text-red-600 text-sm">{error}</span>}
+      <div className="flex flex-wrap items-center gap-3 border-t border-ink-700/70 pt-4">
+        <button type="submit" className="btn-primary">
+          Salva
+        </button>
+        {saved && (
+          <span className="flex items-center gap-2 text-sm text-live">
+            <span className="status-dot bg-live" />
+            Salvato ✓ (applicato subito)
+          </span>
+        )}
+        {error && (
+          <span className="flex items-center gap-2 text-sm text-danger">
+            <span className="status-dot bg-danger" />
+            {error}
+          </span>
+        )}
+      </div>
     </form>
   );
 }

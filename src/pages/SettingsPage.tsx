@@ -3,32 +3,45 @@ import EmulatorSettingsForm from "../components/EmulatorSettingsForm/EmulatorSet
 import CredentialsForm from "../components/CredentialsForm/CredentialsForm";
 import StartupSettings from "../components/StartupSettings/StartupSettings";
 import LogSettings from "../components/LogSettings/LogSettings";
+import SettingsSection from "../components/SettingsSection/SettingsSection";
 
 function SettingsPage() {
   return (
-    <div className="flex flex-col gap-8 p-8">
-      <section>
-        <h2 className="font-bold text-2xl mb-3">
-          Credenziali RetroAchievements
-        </h2>
+    <div className="flex flex-col gap-8">
+      <SettingsSection
+        title="Credenziali RetroAchievements"
+        description="Servono per recuperare titolo, descrizione e badge degli achievement."
+      >
         <CredentialsForm />
-      </section>
-      <section>
-        <h2 className="font-bold text-2xl mb-3">Aspetto Toast</h2>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Aspetto dei toast"
+        description="Stile, colori, posizione e durata delle notifiche sopra il gioco."
+      >
         <ToastSettingsForm />
-      </section>
-      <section>
-        <h2 className="font-bold text-2xl mb-3">Emulatori</h2>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Emulatori"
+        description="Un watcher per ogni log configurato; il salvataggio li riavvia subito."
+      >
         <EmulatorSettingsForm />
-      </section>
-      <section>
-        <h2 className="font-bold text-2xl mb-3">Avvio</h2>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Avvio"
+        description="Come si comporta customRA quando accendi il PC."
+      >
         <StartupSettings />
-      </section>
-      <section>
-        <h2 className="font-bold text-2xl mb-3">Diagnostica</h2>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Diagnostica"
+        description="Log del backend e cartella dati dell'app."
+      >
         <LogSettings />
-      </section>
+      </SettingsSection>
     </div>
   );
 }

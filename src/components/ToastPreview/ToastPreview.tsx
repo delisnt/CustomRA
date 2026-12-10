@@ -22,34 +22,48 @@ const MOCK_GAME_STATUS = {
   hardcore: false,
 };
 
+function PreviewFrame({
+  label,
+  settings,
+  children,
+}: {
+  label: string;
+  settings: ToastSettings;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border border-ink-700 bg-ink-950/70 p-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-fg-muted">{label}</span>
+        <span className="meta">
+          {settings.width}×{settings.height}
+        </span>
+      </div>
+      <div className="dot-grid flex justify-center overflow-x-auto rounded-md px-3 py-4">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function ToastPreview({ settings }: ToastPreviewProps) {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-semibold text-slate-700">
-          Anteprima Achievement
-        </span>
-        <div className="bg-slate-800 p-6 rounded flex items-start">
-          <AchievementToast
-            {...MOCK_ACHIEVEMENT}
-            settings={settings}
-            disableEntryAnimation
-          />
-        </div>
-      </div>
+    <div className="flex flex-col gap-3">
+      <PreviewFrame label="Anteprima achievement" settings={settings}>
+        <AchievementToast
+          {...MOCK_ACHIEVEMENT}
+          settings={settings}
+          disableEntryAnimation
+        />
+      </PreviewFrame>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-semibold text-slate-700">
-          Anteprima Stato Gioco
-        </span>
-        <div className="bg-slate-800 p-6 rounded flex items-start">
-          <GameStatusToast
-            {...MOCK_GAME_STATUS}
-            settings={settings}
-            disableEntryAnimation
-          />
-        </div>
-      </div>
+      <PreviewFrame label="Anteprima stato gioco" settings={settings}>
+        <GameStatusToast
+          {...MOCK_GAME_STATUS}
+          settings={settings}
+          disableEntryAnimation
+        />
+      </PreviewFrame>
     </div>
   );
 }
