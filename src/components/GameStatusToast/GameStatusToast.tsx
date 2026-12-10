@@ -40,7 +40,7 @@ function GameStatusToast({
         )}
         <div className={theme.body}>
           {(label || hardcore) && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-[0.4em] mb-[0.25em]">
               {label && <span className={theme.labelClass}>{label}</span>}
               {hardcore && (
                 <span className={theme.hardcoreClass}>Hardcore</span>

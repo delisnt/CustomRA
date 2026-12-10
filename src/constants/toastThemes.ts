@@ -4,6 +4,10 @@ import { ToastStyleKind } from "../types";
  * Classi e testi che distinguono gli stili dei toast. Un solo componente
  * renderizza il contenuto: cambiare stile significa cambiare questa tabella,
  * non aggiungere un componente.
+ *
+ * Le misure dipendono da due variabili CSS impostate dal container:
+ * `--toast-pad` (padding orizzontale) e `--toast-badge` (lato del badge).
+ * I testi usano `em`, quindi seguono la dimensione font scelta dall'utente.
  */
 export type AchievementTheme = {
   content: string;
@@ -15,88 +19,99 @@ export type AchievementTheme = {
   titleClass: string;
   metaClass: string;
   descriptionClass: string;
-  pointsFirst: boolean;
+  trophyPlacement: "badge" | "meta" | "none";
   pointsWrapperClass: string;
   pointsMode: "trophy" | "trophy+points" | "gamerscore";
   pointsClass: string;
-  trophy: { width: number; height: number };
 };
 
 export const ACHIEVEMENT_THEMES: Record<ToastStyleKind, AchievementTheme> = {
   classic: {
-    content: "flex items-center gap-3 w-full h-full",
-    badgeWrapper: "flex items-center justify-center px-4",
-    badge: "w-12 h-12",
-    body: "flex flex-col justify-center",
+    content:
+      "flex items-center w-full h-full overflow-hidden rounded-[6px] bg-[var(--toast-bg)] text-[var(--toast-text)] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85)]",
+    badgeWrapper: "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[4px] object-cover ring-1 ring-white/15",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 px-[var(--toast-pad)] py-[0.3em]",
     label: null,
     labelClass: "",
-    titleClass: "text-[1em]",
-    metaClass: "flex flex-col",
-    descriptionClass: "text-[0.85em] truncate",
-    pointsFirst: false,
-    pointsWrapperClass: "flex items-center gap-1",
+    titleClass: "text-[1em] font-semibold leading-tight truncate",
+    metaClass: "flex items-center gap-[0.4em] mt-[0.25em] min-w-0",
+    descriptionClass:
+      "text-[0.76em] opacity-70 leading-none truncate min-w-0 flex-1",
+    pointsWrapperClass: "flex items-center gap-[0.3em] shrink-0 tabular-nums",
     pointsMode: "trophy+points",
-    pointsClass: "",
-    trophy: { width: 15, height: 10 },
+    trophyPlacement: "meta",
+    pointsClass: "text-[0.78em] font-semibold",
   },
   ps4: {
     content:
-      "flex items-center bg-[#0c1826] border-l-4 border-[#0072ce] shadow-lg overflow-hidden w-full h-full",
-    badgeWrapper: "flex items-center justify-center px-3",
-    badge: "w-11 h-11 rounded-sm",
-    body: "flex flex-col justify-center py-2 pr-4 min-w-0",
+      "flex items-center w-full h-full overflow-hidden rounded-[3px] border-l-[3px] border-[#0072ce] bg-[linear-gradient(100deg,#132b45_0%,#0a1624_100%)] ring-1 ring-inset ring-white/10 shadow-[0_14px_32px_-14px_rgba(0,0,0,0.9)]",
+    badgeWrapper: "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[2px] object-cover ring-1 ring-white/20",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 pl-[0.65em] pr-[var(--toast-pad)] py-[0.3em]",
     label: "Trofeo sbloccato",
     labelClass:
-      "text-[10px] uppercase tracking-wider text-[#0072ce] font-semibold",
-    titleClass: "text-white text-sm font-medium truncate",
-    metaClass: "flex items-center gap-1 mt-0.5",
-    descriptionClass: "text-[11px] text-slate-300 truncate",
-    pointsFirst: true,
-    pointsWrapperClass: "",
+      "text-[0.66em] font-medium text-[#7db7f0] leading-none mb-[0.35em]",
+    titleClass:
+      "text-[1em] font-medium text-white leading-tight truncate",
+    metaClass: "flex items-center gap-[0.4em] mt-[0.3em] min-w-0",
+    descriptionClass:
+      "text-[0.76em] text-[#9db2c8] leading-none truncate min-w-0",
+    pointsWrapperClass: "flex items-center shrink-0",
     pointsMode: "trophy",
+    trophyPlacement: "badge",
     pointsClass: "",
-    trophy: { width: 18, height: 12 },
   },
   ps5: {
     content:
-      "flex items-center bg-white rounded-xl shadow-xl overflow-hidden w-full h-full border border-slate-200",
-    badgeWrapper: "flex items-center justify-center p-3",
-    badge: "w-12 h-12 rounded-lg bg-slate-100",
-    body: "flex flex-col justify-center py-2 pr-4 min-w-0",
+      "flex items-center w-full h-full overflow-hidden rounded-[14px] bg-white border border-black/5 shadow-[0_12px_30px_-14px_rgba(15,23,42,0.4)]",
+    badgeWrapper: "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[10px] object-cover bg-[#f3f4f6] ring-1 ring-black/5",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 pl-[0.65em] pr-[var(--toast-pad)] py-[0.3em]",
     label: "Trofeo ottenuto",
     labelClass:
-      "text-[10px] uppercase tracking-wide text-slate-500 font-semibold",
-    titleClass: "text-slate-900 text-sm font-bold truncate",
-    metaClass: "flex items-center gap-1 mt-0.5",
-    descriptionClass: "text-[11px] text-slate-500 truncate",
-    pointsFirst: true,
-    pointsWrapperClass: "",
+      "text-[0.66em] font-medium text-[#6b7280] leading-none mb-[0.3em]",
+    titleClass:
+      "text-[1em] font-semibold text-[#0f172a] leading-tight truncate",
+    metaClass: "flex items-center gap-[0.4em] mt-[0.3em] min-w-0",
+    descriptionClass:
+      "text-[0.76em] text-[#6b7280] leading-none truncate min-w-0",
+    pointsWrapperClass: "flex items-center shrink-0",
     pointsMode: "trophy",
+    trophyPlacement: "badge",
     pointsClass: "",
-    trophy: { width: 18, height: 12 },
   },
   xbox360: {
     content:
-      "flex items-center bg-black shadow-lg overflow-hidden w-full h-full border-t-2 border-[#6ba539]",
-    badgeWrapper: "flex items-center justify-center px-3",
-    badge: "w-11 h-11",
-    body: "flex flex-col justify-center py-2 pr-4 min-w-0",
+      "flex items-center w-full h-full overflow-hidden rounded-[4px] border-t-2 border-[#7cb342] bg-[linear-gradient(180deg,#1b1b1b_0%,#0d0d0d_100%)] shadow-[0_12px_28px_-12px_rgba(0,0,0,0.85)]",
+    badgeWrapper: "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[2px] object-cover ring-1 ring-white/10",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 pl-[0.65em] pr-[var(--toast-pad)] py-[0.3em]",
     label: "Obiettivo sbloccato",
     labelClass:
-      "text-[10px] uppercase tracking-wider text-[#6ba539] font-bold",
-    titleClass: "text-white text-sm font-medium truncate",
-    metaClass: "flex items-center gap-1 mt-0.5",
-    descriptionClass: "text-[11px] text-slate-400 truncate",
-    pointsFirst: true,
-    pointsWrapperClass: "",
+      "text-[0.66em] font-semibold text-white/80 leading-none mb-[0.25em]",
+    titleClass:
+      "text-[1em] font-semibold text-white leading-tight truncate",
+    metaClass: "flex items-center gap-[0.4em] mt-[0.3em] min-w-0",
+    descriptionClass:
+      "text-[0.76em] text-white/55 leading-none truncate min-w-0 flex-1",
+    pointsWrapperClass: "flex items-center shrink-0 tabular-nums",
     pointsMode: "gamerscore",
-    pointsClass: "text-[#6ba539] text-xs font-bold",
-    trophy: { width: 18, height: 12 },
+    trophyPlacement: "none",
+    pointsClass: "text-[#9acd32] text-[0.78em] font-bold",
   },
 };
 
 const HARDCORE_BADGE =
-  "text-[10px] uppercase tracking-wide bg-red-700 text-white rounded px-1 py-0.5 font-bold";
+  "text-[0.56em] uppercase tracking-[0.08em] bg-[#d32f2f] text-white rounded-[2px] px-[0.4em] py-[0.15em] font-bold leading-none";
 
 export type GameStatusTheme = {
   content: string;
@@ -114,15 +129,18 @@ export type GameStatusTheme = {
 
 export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
   classic: {
-    content: "flex items-center gap-3 w-full h-full",
-    badgeWrapper: "flex items-center justify-center",
-    badge: "w-10 h-10 rounded",
-    body: "flex flex-col justify-center",
+    content:
+      "flex items-center w-full h-full overflow-hidden rounded-[6px] bg-[var(--toast-bg)] text-[var(--toast-text)] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85)]",
+    badgeWrapper: "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[4px] object-cover ring-1 ring-white/15",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 px-[var(--toast-pad)] py-[0.3em]",
     label: () => null,
     labelClass: "",
     hardcoreClass: HARDCORE_BADGE,
-    titleClass: "text-[1em]",
-    subtitleClass: "text-[0.85em] truncate",
+    titleClass: "text-[1em] font-semibold leading-tight truncate",
+    subtitleClass: "text-[0.76em] opacity-70 leading-none truncate",
     title: (gameTitle, completed) =>
       completed ? `${gameTitle} completato!` : gameTitle,
     subtitle: (unlocked, total, completed) =>
@@ -132,48 +150,57 @@ export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
   },
   ps4: {
     content:
-      "flex items-center bg-[#0c1826] border-l-4 border-[#0072ce] shadow-lg overflow-hidden w-full h-full",
-    badgeWrapper: "flex items-center justify-center px-3",
-    badge: "w-11 h-11 rounded-sm",
-    body: "flex flex-col justify-center py-2 pr-4 min-w-0",
+      "flex items-center w-full h-full overflow-hidden rounded-[3px] border-l-[3px] border-[#0072ce] bg-[linear-gradient(100deg,#132b45_0%,#0a1624_100%)] ring-1 ring-inset ring-white/10 shadow-[0_14px_32px_-14px_rgba(0,0,0,0.9)]",
+    badgeWrapper: "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[2px] object-cover ring-1 ring-white/20",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 pl-[0.65em] pr-[var(--toast-pad)] py-[0.3em]",
     label: (completed) => (completed ? "Gioco completato" : "Progresso gioco"),
     labelClass:
-      "text-[10px] uppercase tracking-wider text-[#0072ce] font-semibold",
+      "text-[0.66em] font-medium text-[#7db7f0] leading-none",
     hardcoreClass: HARDCORE_BADGE,
-    titleClass: "text-white text-sm font-medium truncate",
-    subtitleClass: "text-[11px] text-slate-300",
+    titleClass:
+      "text-[1em] font-medium text-white leading-tight truncate",
+    subtitleClass: "text-[0.76em] text-[#9db2c8] leading-none truncate",
     title: (gameTitle) => gameTitle,
     subtitle: (unlocked, total, completed) =>
       completed ? "Tutti gli obiettivi sbloccati" : `${unlocked}/${total} trofei`,
   },
   ps5: {
     content:
-      "flex items-center bg-white rounded-xl shadow-xl overflow-hidden w-full h-full border border-slate-200",
-    badgeWrapper: "flex items-center justify-center p-3",
-    badge: "w-12 h-12 rounded-lg bg-slate-100",
-    body: "flex flex-col justify-center py-2 pr-4 min-w-0",
+      "flex items-center w-full h-full overflow-hidden rounded-[14px] bg-white border border-black/5 shadow-[0_12px_30px_-14px_rgba(15,23,42,0.4)]",
+    badgeWrapper: "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[10px] object-cover bg-[#f3f4f6] ring-1 ring-black/5",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 pl-[0.65em] pr-[var(--toast-pad)] py-[0.3em]",
     label: (completed) => (completed ? "Gioco completato" : "Progresso gioco"),
     labelClass:
-      "text-[10px] uppercase tracking-wide text-slate-500 font-semibold",
+      "text-[0.66em] font-medium text-[#6b7280] leading-none",
     hardcoreClass: HARDCORE_BADGE,
-    titleClass: "text-slate-900 text-sm font-bold truncate",
-    subtitleClass: "text-[11px] text-slate-500",
+    titleClass:
+      "text-[1em] font-semibold text-[#0f172a] leading-tight truncate",
+    subtitleClass: "text-[0.76em] text-[#6b7280] leading-none truncate",
     title: (gameTitle) => gameTitle,
     subtitle: (unlocked, total, completed) =>
       completed ? "Tutti gli obiettivi sbloccati" : `${unlocked}/${total} trofei`,
   },
   xbox360: {
     content:
-      "flex items-center bg-black shadow-lg overflow-hidden w-full h-full border-t-2 border-[#6ba539]",
-    badgeWrapper: "flex items-center justify-center px-3",
-    badge: "w-11 h-11",
-    body: "flex flex-col justify-center py-2 pr-4 min-w-0",
+      "flex items-center w-full h-full overflow-hidden rounded-[4px] border-t-2 border-[#7cb342] bg-[linear-gradient(180deg,#1b1b1b_0%,#0d0d0d_100%)] shadow-[0_12px_28px_-12px_rgba(0,0,0,0.85)]",
+    badgeWrapper: "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[2px] object-cover ring-1 ring-white/10",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 pl-[0.65em] pr-[var(--toast-pad)] py-[0.3em]",
     label: (completed) => (completed ? "Completato" : "Progresso"),
     labelClass:
-      "text-[10px] uppercase tracking-wider text-[#6ba539] font-bold",
+      "text-[0.66em] font-semibold text-white/80 leading-none",
     hardcoreClass: HARDCORE_BADGE,
-    titleClass: "text-white text-sm font-medium truncate",
-    subtitleClass: "text-[11px] text-slate-400",
+    titleClass:
+      "text-[1em] font-semibold text-white leading-tight truncate",
+    subtitleClass: "text-[0.76em] text-white/55 leading-none truncate",
     title: (gameTitle) => gameTitle,
     subtitle: (unlocked, total, completed) =>
       completed
