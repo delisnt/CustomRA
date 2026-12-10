@@ -1,0 +1,43 @@
+# Changelog
+
+Tutte le modifiche rilevanti a customRA. Il formato segue
+[Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento
+segue [SemVer](https://semver.org/lang/it/).
+
+## [0.1.0] - 2026-12-10
+
+Prima release pubblica: overlay desktop per RetroAchievements su Windows.
+
+### Aggiunto
+
+- Overlay trasparente, always-on-top e click-through sopra la finestra
+  dell'emulatore, riallineato mentre il gioco è attivo e nascosto quando
+  l'utente passa a un'altra applicazione.
+- Toast degli achievement in stile PS4, PS5 e Xbox 360, con coda, anteprima e
+  impostazioni di stile, posizione, dimensioni e durata.
+- Lettura del log di RetroArch, PCSX2, Dolphin ed emulatori custom: gioco
+  caricato, progresso, sblocco achievement e completamento del gioco.
+- Dashboard con gioco in corso, contatore degli obiettivi, badge hardcore,
+  ultimi achievement sbloccati (storico persistente) e stato dei watcher.
+- Rilevamento automatico degli emulatori installati e prova di aggancio di log
+  e finestra dalle Impostazioni.
+- Avvio con Windows e icona nella tray; istanza singola per non duplicare
+  watcher e overlay.
+- Log diagnostico su file con rotazione e pulsante per aprire la cartella.
+- Error boundary e validazione dei form delle impostazioni.
+
+### Sicurezza
+
+- API key di RetroAchievements cifrata con DPAPI e mai esposta al frontend.
+- CSP esplicita per la webview, con immagini limitate ai domini
+  RetroAchievements.
+
+### Corretto
+
+- Watcher resistente a log mancanti, righe incomplete o non UTF-8, rotazione e
+  cambio di identità del file; niente toast duplicati.
+- Salvataggio delle impostazioni applicato subito, senza riavviare l'app.
+- Timeout e errori HTTP/API di RetroAchievements gestiti senza bloccare il
+  watcher.
+- Riconoscimento della finestra in primo piano per non coprire altre
+  applicazioni e non rubare il focus all'emulatore.

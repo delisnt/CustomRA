@@ -18,7 +18,8 @@ cifratura delle credenziali usano API Win32.
 | [backend.md](backend.md) | Il lato Rust: comandi Tauri, watcher dei log, DPAPI, API RetroAchievements |
 | [frontend.md](frontend.md) | Il lato React: componenti, store, hook, impostazioni dei toast |
 | [configurazione.md](configurazione.md) | File di configurazione, formati JSON, emulatori supportati |
-| [sviluppo.md](sviluppo.md) | Setup, comandi, test, build e troubleshooting |
+| [sviluppo.md](sviluppo.md) | Setup, comandi, test, build, rilascio e troubleshooting |
+| [CHANGELOG.md](../CHANGELOG.md) | Novità delle versioni pubblicate |
 
 ## Riassunto in 30 secondi
 
@@ -35,7 +36,8 @@ cifratura delle credenziali usano API Win32.
 
 ## Stato del progetto
 
-Versione `0.1.0`. Funziona il flusso completo
+Prima release `0.1.0`. Funziona il flusso completo
 (log → API → evento → toast), con watcher riavviabili a caldo e credenziali
-cifrate. Alcune parti sono ancora da completare o sistemare; l'elenco
-aggiornato è in [architettura.md](architettura.md#limiti-noti).
+cifrate. Le novità sono in [`CHANGELOG.md`](../CHANGELOG.md); i limiti noti e
+le cose ancora da sistemare sono in
+[architettura.md](architettura.md#limiti-noti).
