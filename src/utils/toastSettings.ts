@@ -1,10 +1,33 @@
-import { ToastSettings } from "../types";
+import { DEFAULT_TOAST_SETTINGS, ToastSettings } from "../types";
 import { TOAST_LIMITS } from "../constants/toastPresets";
+import { TOAST_STYLE_COLORS } from "../constants/toastThemes";
 import { emit } from "@tauri-apps/api/event";
 import { load } from "@tauri-apps/plugin-store";
 
 function clampNumber(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/**
+ * Completa le impostazioni lette da `settings.json` con i default mancanti.
+ * Serve anche alle configurazioni salvate prima dell'introduzione di
+ * `accentColor`: lo stile scelto fornisce il colore d'accento di partenza.
+ */
+export function normalizeToastSettings(
+  saved?: Partial<ToastSettings> | null,
+): ToastSettings {
+  const style = saved?.style ?? DEFAULT_TOAST_SETTINGS.style;
+  const styleColors = TOAST_STYLE_COLORS[style] ?? TOAST_STYLE_COLORS.classic;
+
+  return {
+    ...DEFAULT_TOAST_SETTINGS,
+    ...styleColors,
+    ...saved,
+    style,
+    backgroundColor: saved?.backgroundColor || styleColors.backgroundColor,
+    textColor: saved?.textColor || styleColors.textColor,
+    accentColor: saved?.accentColor || styleColors.accentColor,
+  };
 }
 
 export function clampToastSettings(settings: ToastSettings): ToastSettings {

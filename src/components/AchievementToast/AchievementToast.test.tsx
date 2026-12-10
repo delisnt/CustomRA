@@ -69,6 +69,44 @@ describe("AchievementToast", () => {
     expect(container.querySelectorAll("img")).toHaveLength(1);
   });
 
+  it("applica sfondo, testo e accento personalizzati a ogni stile", () => {
+    const { container } = render(
+      <AchievementToast
+        {...achievement}
+        settings={{
+          ...settings("ps4"),
+          backgroundColor: "#112233",
+          textColor: "#ffcc00",
+          accentColor: "#ff00ff",
+        }}
+        disableEntryAnimation
+      />,
+    );
+
+    const toast = container.firstElementChild as HTMLElement;
+    expect(toast.style.getPropertyValue("--toast-bg")).toBe("#112233");
+    expect(toast.style.getPropertyValue("--toast-text")).toBe("#ffcc00");
+    expect(toast.style.getPropertyValue("--toast-accent")).toBe("#ff00ff");
+  });
+
+  it("usa l'accento dello stile quando manca dalle vecchie impostazioni", () => {
+    const legacy = { ...settings("ps4") } as {
+      accentColor?: string;
+    };
+    delete legacy.accentColor;
+
+    const { container } = render(
+      <AchievementToast
+        {...achievement}
+        settings={legacy as ReturnType<typeof settings>}
+        disableEntryAnimation
+      />,
+    );
+
+    const toast = container.firstElementChild as HTMLElement;
+    expect(toast.style.getPropertyValue("--toast-accent")).toBe("#2f8ad6");
+  });
+
   it("scala la dimensione del toast e del badge con fontSize", () => {
     const { container } = render(
       <AchievementToast

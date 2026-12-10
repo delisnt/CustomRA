@@ -28,7 +28,7 @@ function GameStatusToast({
       settings={settings}
       disableEntryAnimation={disableEntryAnimation}
     >
-      <div className={theme.content}>
+      <div className={theme.content} style={{ background: theme.background }}>
         {game_icon && (
           <div className={theme.badgeWrapper}>
             <img

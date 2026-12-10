@@ -48,7 +48,7 @@ function AchievementToast({
       settings={settings}
       disableEntryAnimation={disableEntryAnimation}
     >
-      <div className={theme.content}>
+      <div className={theme.content} style={{ background: theme.background }}>
         <div className={theme.badgeWrapper}>
           <div className="relative shrink-0">
             <img

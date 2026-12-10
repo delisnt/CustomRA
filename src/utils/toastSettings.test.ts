@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampToastSettings } from "./toastSettings";
+import { clampToastSettings, normalizeToastSettings } from "./toastSettings";
 import { DEFAULT_TOAST_SETTINGS, ToastSettings } from "../types";
 
 function settings(patch: Partial<ToastSettings>): ToastSettings {
@@ -41,5 +41,36 @@ describe("clampToastSettings", () => {
     expect(clampToastSettings(DEFAULT_TOAST_SETTINGS)).toEqual(
       DEFAULT_TOAST_SETTINGS,
     );
+  });
+});
+
+describe("normalizeToastSettings", () => {
+  it("aggiunge l'accento di default dello stile alle vecchie impostazioni", () => {
+    const legacy: Partial<ToastSettings> = settings({ style: "ps5" });
+    delete legacy.accentColor;
+
+    const normalized = normalizeToastSettings(legacy);
+
+    expect(normalized.accentColor).toBe("#6b7280");
+  });
+
+  it("conserva i colori personalizzati già salvati", () => {
+    const normalized = normalizeToastSettings(
+      settings({
+        style: "xbox360",
+        backgroundColor: "#101010",
+        textColor: "#eeeeee",
+        accentColor: "#ff8800",
+      }),
+    );
+
+    expect(normalized.backgroundColor).toBe("#101010");
+    expect(normalized.textColor).toBe("#eeeeee");
+    expect(normalized.accentColor).toBe("#ff8800");
+  });
+
+  it("senza impostazioni salvate parte dai default", () => {
+    expect(normalizeToastSettings(null)).toEqual(DEFAULT_TOAST_SETTINGS);
+    expect(normalizeToastSettings(undefined)).toEqual(DEFAULT_TOAST_SETTINGS);
   });
 });

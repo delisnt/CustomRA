@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useStore } from "../../store/store";
 import { ToastSettings } from "../../types";
+import { resolveToastColors } from "../../constants/toastThemes";
 
 type AchievementToastContainerProps = {
   children: React.ReactNode;
@@ -54,14 +55,17 @@ function AchievementToastContainer({
     ),
   );
 
+  const colors = resolveToastColors(settings);
+
   const style = {
     width: settings.width,
     height: settings.height,
     fontSize: settings.fontSize,
     "--toast-pad": `${pad}px`,
     "--toast-badge": `${badge}px`,
-    "--toast-bg": settings.backgroundColor,
-    "--toast-text": settings.textColor,
+    "--toast-bg": colors.backgroundColor,
+    "--toast-text": colors.textColor,
+    "--toast-accent": colors.accentColor,
   } as React.CSSProperties;
 
   const offscreen = getSlideDirection(settings.position);

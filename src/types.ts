@@ -132,6 +132,7 @@ export type ToastSettings = {
   durationMs: number;
   backgroundColor: string;
   textColor: string;
+  accentColor: string;
   fontSize: number;
   width: number;
   height: number;
@@ -145,6 +146,7 @@ export const DEFAULT_TOAST_SETTINGS: ToastSettings = {
   durationMs: 3000,
   backgroundColor: "#000000",
   textColor: "#ffffff",
+  accentColor: "#ffffff",
   fontSize: 14,
   width: 384,
   height: 64,
