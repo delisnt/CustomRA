@@ -100,3 +100,7 @@ Documentazione completa in [`docs/`](docs/README.md): architettura, backend
 Rust, frontend React, configurazione e guida allo sviluppo.
 
 Le novità di ogni versione sono in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Licenza
+
+Distribuito con licenza [MIT](LICENSE).
