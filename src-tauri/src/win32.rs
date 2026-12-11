@@ -4,14 +4,14 @@ use crate::state::WindowTarget;
 use winapi::shared::minwindef::{BOOL, LPARAM};
 use winapi::shared::windef::{HWND, POINT, RECT};
 use winapi::um::handleapi::CloseHandle;
-use winapi::um::processthreadsapi::OpenProcess;
+use winapi::um::processthreadsapi::{GetCurrentThreadId, OpenProcess};
 use winapi::um::psapi::GetModuleBaseNameW;
 use winapi::um::shellapi::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use winapi::um::winnt::{PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
 use winapi::um::winuser::{
-    ClientToScreen, EnumWindows, GetAncestor, GetClientRect, GetForegroundWindow, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, ShowWindow,
-    GA_ROOT, SW_RESTORE,
+    AttachThreadInput, BringWindowToTop, ClientToScreen, EnumWindows, GetAncestor, GetClientRect,
+    GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
+    IsWindowVisible, SetForegroundWindow, ShowWindow, GA_ROOT, SW_RESTORE,
 };
 
 struct SearchData {
@@ -188,8 +188,25 @@ pub(crate) fn find_target_window(target: &WindowTarget) -> Option<isize> {
     .map(|hwnd| hwnd as isize)
 }
 
-/// Riporta in primo piano una finestra trovata in precedenza. Falso se nel
-/// frattempo e' stata chiusa: l'handle puo' non essere piu' valido.
+/// Vero se l'handle indica ancora una finestra esistente: l'emulatore puo'
+/// averla ricreata (cambio di gioco, passaggio a schermo intero).
+pub(crate) fn window_exists(handle: isize) -> bool {
+    unsafe { IsWindow(handle as HWND) != 0 }
+}
+
+/// Vero se la finestra top-level in primo piano e' proprio questa.
+fn is_foreground(hwnd: HWND) -> bool {
+    unsafe { GetAncestor(GetForegroundWindow(), GA_ROOT) == hwnd }
+}
+
+/// Riporta in primo piano una finestra e verifica che ci sia arrivata. Falso se
+/// e' stata chiusa o se Windows rifiuta il cambio.
+///
+/// `SetForegroundWindow` riesce solo se il processo ha il diritto di cambiare
+/// il primo piano: succede di solito dopo la combo globale, ma non se il
+/// pannello aveva perso il focus. In quel caso ci si aggancia temporaneamente
+/// alla coda di input della finestra in primo piano, che e' il modo
+/// documentato per ottenere quel diritto.
 pub(crate) fn focus_window(handle: isize) -> bool {
     let hwnd = handle as HWND;
     unsafe {
@@ -199,7 +216,24 @@ pub(crate) fn focus_window(handle: isize) -> bool {
         if IsIconic(hwnd) != 0 {
             ShowWindow(hwnd, SW_RESTORE);
         }
-        SetForegroundWindow(hwnd) != 0
+        if SetForegroundWindow(hwnd) != 0 && is_foreground(hwnd) {
+            return true;
+        }
+
+        let foreground_thread =
+            GetWindowThreadProcessId(GetForegroundWindow(), std::ptr::null_mut());
+        let this_thread = GetCurrentThreadId();
+        let attached = foreground_thread != 0
+            && foreground_thread != this_thread
+            && AttachThreadInput(this_thread, foreground_thread, 1) != 0;
+
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+
+        if attached {
+            AttachThreadInput(this_thread, foreground_thread, 0);
+        }
+        is_foreground(hwnd)
     }
 }
 
