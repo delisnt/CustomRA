@@ -158,8 +158,21 @@ fn default_kind() -> String {
     "retroarch".into()
 }
 
+/// Il gioco in corso, come lo vede il pannello: serve a sapere se c'è qualcosa
+/// da mostrare e a quale finestra restituire il focus alla chiusura.
+#[derive(Clone)]
+pub struct ActiveGame {
+    pub title: String,
+    pub target: WindowTarget,
+}
+
 #[derive(Default)]
 pub struct AppState {
+    /// Gioco agganciato in questo momento (`None` se non ce n'è).
+    pub active_game: Mutex<Option<ActiveGame>>,
+    /// Finestra dell'emulatore a cui ridare il focus quando il pannello si
+    /// chiude; `Some` solo mentre il pannello è aperto.
+    pub panel_return_focus: Mutex<Option<isize>>,
     pub api_key: Mutex<Option<String>>,
     pub username: Mutex<Option<String>>,
     /// Incrementata a ogni riavvio dei watcher: i thread con una generazione

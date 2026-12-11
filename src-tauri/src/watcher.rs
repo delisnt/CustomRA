@@ -4,9 +4,11 @@
 use crate::config::{default_emulators, load_emulators};
 use crate::logging::log_line;
 use crate::overlay::{hide_overlay, sync_overlay_position};
+use crate::panel;
 use crate::retroachievements::{get_achievement, get_game_progress};
 use crate::state::{
-    current_credentials, remember_achievement, AppState, GameStatus, WatcherStatus, WindowTarget,
+    current_credentials, remember_achievement, ActiveGame, AppState, GameStatus, WatcherStatus,
+    WindowTarget,
 };
 use std::collections::VecDeque;
 use std::fs::File;
@@ -69,6 +71,7 @@ fn emit_watcher_status(
 /// altrimenti continuerebbe a mostrare l'ultimo gioco come se fosse in corso.
 fn unload_game(app: &AppHandle) {
     hide_overlay(app);
+    panel::set_active_game(app, None);
     let _ = app.emit(GAME_UNLOADED_EVENT, ());
 }
 
@@ -489,6 +492,7 @@ fn watch_log(
                         if is_new_game(active_status.as_ref(), id) {
                             active_status = None;
                             hide_overlay(&app);
+                            panel::set_active_game(&app, None);
                         }
                         pending_game_id = Some(id);
                         pending_hardcore = hardcore;
@@ -521,6 +525,13 @@ fn watch_log(
                         );
 
                         sync_overlay_position(&app, &target);
+                        panel::set_active_game(
+                            &app,
+                            Some(ActiveGame {
+                                title: status.game_title.clone(),
+                                target: target.clone(),
+                            }),
+                        );
                         let _ = app.emit(GAME_LOADED_EVENT, status.clone());
                         active_status = Some(status);
                     }

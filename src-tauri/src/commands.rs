@@ -268,3 +268,9 @@ pub fn simulate_game_status(app: AppHandle, status: GameStatus) {
     show_overlay(&app);
     let _ = app.emit("game-loaded", status);
 }
+
+/// Chiude il pannello (Esc nel frontend) e restituisce il focus al gioco.
+#[tauri::command]
+pub fn close_panel(app: tauri::AppHandle) {
+    crate::panel::close(&app, true);
+}

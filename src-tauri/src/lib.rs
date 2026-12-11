@@ -2,6 +2,7 @@ mod commands;
 mod config;
 mod logging;
 mod overlay;
+mod panel;
 mod retroachievements;
 mod secret;
 mod state;
@@ -37,6 +38,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(panel::shortcut_plugin())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -58,7 +60,8 @@ pub fn run() {
             commands::probe_emulator,
             commands::get_watcher_statuses,
             commands::get_achievement_history,
-            commands::open_log_folder
+            commands::open_log_folder,
+            commands::close_panel
         ])
         // Chiudere la finestra la nasconde soltanto: l'app resta nella tray e
         // continua a seguire i log. Per uscire c'è la voce "Esci".
@@ -156,6 +159,12 @@ pub fn run() {
                 let _ = overlay.set_ignore_cursor_events(true);
                 let _ = overlay.set_skip_taskbar(true);
             }
+
+            if let Some(panel) = app.get_webview_window(panel::PANEL_WINDOW) {
+                // Nascosto e click-through finché non viene aperto.
+                let _ = panel.set_ignore_cursor_events(true);
+            }
+            panel::register_shortcut(app.handle());
 
             tray::setup_tray(app.handle())?;
 
