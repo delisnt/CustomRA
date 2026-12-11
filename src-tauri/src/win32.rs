@@ -9,7 +9,8 @@ use winapi::um::psapi::GetModuleBaseNameW;
 use winapi::um::winnt::{PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
 use winapi::um::winuser::{
     ClientToScreen, EnumWindows, GetAncestor, GetClientRect, GetForegroundWindow, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, GA_ROOT,
+    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, ShowWindow,
+    GA_ROOT, SW_RESTORE,
 };
 
 struct SearchData {
@@ -73,7 +74,7 @@ unsafe fn client_rect(hwnd: HWND) -> Option<RECT> {
     })
 }
 
-pub(crate) fn get_emulator_client_rect(window_title: &str) -> Option<RECT> {
+fn find_hwnd_by_title(window_title: &str) -> Option<HWND> {
     let mut data = SearchData {
         target_title: window_title.to_string(),
         found_hwnd: None,
@@ -83,8 +84,12 @@ pub(crate) fn get_emulator_client_rect(window_title: &str) -> Option<RECT> {
             Some(enum_window_callback),
             &mut data as *mut SearchData as LPARAM,
         );
-        data.found_hwnd.and_then(|hwnd| client_rect(hwnd))
     }
+    data.found_hwnd
+}
+
+pub(crate) fn get_emulator_client_rect(window_title: &str) -> Option<RECT> {
+    find_hwnd_by_title(window_title).and_then(|hwnd| unsafe { client_rect(hwnd) })
 }
 
 struct ProcessSearchData {
@@ -137,7 +142,7 @@ unsafe extern "system" fn enum_window_by_process_callback(hwnd: HWND, lparam: LP
     1
 }
 
-pub(crate) fn get_client_rect_by_process(process_name: &str) -> Option<RECT> {
+fn find_hwnd_by_process(process_name: &str) -> Option<HWND> {
     let mut data = ProcessSearchData {
         target_process: process_name.to_lowercase(),
         found_hwnd: None,
@@ -147,7 +152,45 @@ pub(crate) fn get_client_rect_by_process(process_name: &str) -> Option<RECT> {
             Some(enum_window_by_process_callback),
             &mut data as *mut ProcessSearchData as LPARAM,
         );
-        data.found_hwnd.and_then(|hwnd| client_rect(hwnd))
+    }
+    data.found_hwnd
+}
+
+pub(crate) fn get_client_rect_by_process(process_name: &str) -> Option<RECT> {
+    find_hwnd_by_process(process_name).and_then(|hwnd| unsafe { client_rect(hwnd) })
+}
+
+/// Client area dell'emulatore agganciato, in coordinate schermo.
+pub(crate) fn get_client_rect_for_target(target: &WindowTarget) -> Option<RECT> {
+    match target {
+        WindowTarget::WindowTitle(title) => get_emulator_client_rect(title),
+        WindowTarget::ProcessName(process) => get_client_rect_by_process(process),
+    }
+}
+
+/// Finestra dell'emulatore agganciato, come intero: l'HWND non e' `Send`, e
+/// cosi' si puo' conservare nello stato dell'app fino a quando serve ridare il
+/// focus.
+pub(crate) fn find_target_window(target: &WindowTarget) -> Option<isize> {
+    match target {
+        WindowTarget::WindowTitle(title) => find_hwnd_by_title(title),
+        WindowTarget::ProcessName(process) => find_hwnd_by_process(process),
+    }
+    .map(|hwnd| hwnd as isize)
+}
+
+/// Riporta in primo piano una finestra trovata in precedenza. Falso se nel
+/// frattempo e' stata chiusa: l'handle puo' non essere piu' valido.
+pub(crate) fn focus_window(handle: isize) -> bool {
+    let hwnd = handle as HWND;
+    unsafe {
+        if IsWindow(hwnd) == 0 {
+            return false;
+        }
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd) != 0
     }
 }
 

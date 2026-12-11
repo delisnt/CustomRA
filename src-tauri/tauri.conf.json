@@ -30,6 +30,17 @@
         "skipTaskbar": true,
         "focusable": false,
         "visible": false
+      },
+      {
+        "label": "panel",
+        "url": "/panel",
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false
       }
     ],
     "security": {
