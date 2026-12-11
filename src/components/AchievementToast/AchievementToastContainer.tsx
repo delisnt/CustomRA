@@ -1,33 +1,38 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useStore } from "../../store/store";
 import { ToastSettings } from "../../types";
-import { resolveToastColors } from "../../constants/toastThemes";
+import {
+  resolveToastColors,
+  TOAST_MOTION,
+} from "../../constants/toastThemes";
 
 type AchievementToastContainerProps = {
   children: React.ReactNode;
   settings?: ToastSettings;
   disableEntryAnimation?: boolean; // true per anteprime statiche (es. Impostazioni)
+  /** Ritardo di ingresso in secondi, per scaglionare arrivi simultanei. */
+  entryDelay?: number;
+  /** Usato da AnimatePresence (popLayout) per misurare la card in uscita. */
+  ref?: React.Ref<HTMLDivElement>;
 };
 
-const SLIDE_DISTANCE = 48;
-const EASE = [0.16, 1, 0.3, 1] as const;
-
-function getSlideDirection(position: ToastSettings["position"]) {
+/** Direzione unitaria del lato da cui entra il toast. */
+function getSlideVector(position: ToastSettings["position"]) {
   switch (position) {
     case "top-left":
     case "bottom-left":
     case "left":
-      return { x: -SLIDE_DISTANCE };
+      return { x: -1, y: 0 };
     case "top-right":
     case "bottom-right":
     case "right":
-      return { x: SLIDE_DISTANCE };
+      return { x: 1, y: 0 };
     case "top":
-      return { y: -SLIDE_DISTANCE };
+      return { x: 0, y: -1 };
     case "bottom":
-      return { y: SLIDE_DISTANCE };
+      return { x: 0, y: 1 };
     default:
-      return { x: -SLIDE_DISTANCE };
+      return { x: -1, y: 0 };
   }
 }
 
@@ -35,6 +40,8 @@ function AchievementToastContainer({
   children,
   settings: overrideSettings,
   disableEntryAnimation = false,
+  entryDelay = 0,
+  ref,
 }: AchievementToastContainerProps) {
   const storeSettings = useStore((state) => state.settings);
   const settings = overrideSettings ?? storeSettings;
@@ -68,23 +75,44 @@ function AchievementToastContainer({
     "--toast-accent": colors.accentColor,
   } as React.CSSProperties;
 
-  const offscreen = getSlideDirection(settings.position);
-  const onscreen = "x" in offscreen ? { x: 0 } : { y: 0 };
+  const motionSpec = TOAST_MOTION[settings.style] ?? TOAST_MOTION.classic;
+  const direction = getSlideVector(settings.position);
+  const offscreen = {
+    x: direction.x * motionSpec.distance,
+    y: direction.y * motionSpec.distance,
+  };
+  const delay = reduceMotion ? 0 : entryDelay;
 
   const initial = disableEntryAnimation
     ? false
     : reduceMotion
       ? { opacity: 0 }
-      : { ...offscreen, opacity: 0 };
+      : { ...offscreen, scale: motionSpec.scale, opacity: 0 };
 
   return (
     <motion.div
+      ref={ref}
+      layout
       initial={initial}
-      animate={{ ...onscreen, opacity: 1 }}
+      animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
       exit={
-        reduceMotion ? { opacity: 0 } : { ...offscreen, opacity: 0 }
+        reduceMotion
+          ? { opacity: 0, transition: { duration: 0.15 } }
+          : {
+              ...offscreen,
+              scale: motionSpec.scale,
+              opacity: 0,
+              transition: {
+                duration: motionSpec.exitDuration,
+                ease: "easeOut",
+              },
+            }
       }
-      transition={{ duration: 0.35, ease: EASE }}
+      transition={{
+        duration: reduceMotion ? 0.15 : motionSpec.duration,
+        ease: reduceMotion ? "easeOut" : motionSpec.ease,
+        delay,
+      }}
       style={style}
     >
       {children}

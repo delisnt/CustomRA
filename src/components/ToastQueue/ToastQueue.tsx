@@ -56,15 +56,19 @@ function ToastQueue() {
 
   return (
     <div className="flex flex-col gap-2 bg-transparent" style={positionStyle}>
-      <AnimatePresence>
-        {queue.map((item) =>
-          item.kind === "achievement" ? (
+      <AnimatePresence mode="popLayout">
+        {queue.map((item, index) => {
+          // Arrivi simultanei scaglionati; oltre il quarto il ritardo non cresce.
+          const entryDelay = Math.min(index, 3) * 0.07;
+
+          return item.kind === "achievement" ? (
             <AchievementToast
               key={item.toastId}
               title={item.data.title}
               description={item.data.description}
               points={item.data.points}
               badge={item.data.badge}
+              entryDelay={entryDelay}
             />
           ) : (
             <GameStatusToast
@@ -76,9 +80,10 @@ function ToastQueue() {
               total={item.data.total}
               hardcore={item.data.hardcore}
               completed={item.kind === "game-completed"}
+              entryDelay={entryDelay}
             />
-          ),
-        )}
+          );
+        })}
       </AnimatePresence>
     </div>
   );

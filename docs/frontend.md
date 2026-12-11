@@ -119,10 +119,16 @@ componente.
 
 `AchievementToastContainer` è il wrapper comune: applica font,
 larghezza/altezza e colori dalle impostazioni, oltre all'animazione di
-entrata/uscita (Framer Motion). La direzione dell'animazione dipende dalla
-posizione scelta: entra dal lato in cui apparirà il toast.
+entrata/uscita (Framer Motion). La direzione dipende dalla posizione scelta:
+il toast entra dal lato in cui appare. Ampiezza, curva e scala vengono invece
+da `TOAST_MOTION` (una firma per stile): PS4 scorre più ampio, PS5 entra
+morbido con una leggera scala, Xbox 360 ha un breve rimbalzo.
+`ToastQueue` usa `AnimatePresence` in `popLayout` con `layout` sulle card:
+quando il toast in testa scade gli altri scorrono su invece di saltare, e gli
+arrivi simultanei sono scaglionati (70 ms l'uno dall'altro, massimo tre).
 `disableEntryAnimation` è usato dalle anteprime statiche; con
-`prefers-reduced-motion` l'animazione diventa una semplice dissolvenza.
+`prefers-reduced-motion` l'animazione diventa una semplice dissolvenza e il
+ritardo di ingresso si azzera.
 
 Il container calcola variabili CSS usate dai temi: `--toast-pad` (spazio
 orizzontale) e `--toast-badge` (lato del badge), derivate da altezza e font;
@@ -139,6 +145,12 @@ colore del testo con opacità ridotta.
 
 PS4 e PS5 mostrano il trofeo del grado come una piccola medaglia sul badge; lo
 stile Xbox 360 non lo usa e mette il gamerscore a destra.
+
+Al completamento del gioco, `GameStatusToast` sovrappone `platinum.png`
+all'icona (o lo mostra da solo se l'icona manca) e aggiunge un alone alla
+card. Oro e platino hanno un riflesso diagonale una tantum (`.toast-shine`);
+il platino entra con un piccolo scatto (`.toast-platinum`). Entrambe le
+animazioni CSS si spengono con `prefers-reduced-motion`.
 
 `ToastQueue` posiziona la pila con `position: fixed` in base a
 `settings.position` (8 posizioni) e a `offsetX`/`offsetY`.
