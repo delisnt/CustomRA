@@ -2,7 +2,13 @@ import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { achievements } from "../../mocks";
-import { Achievement, GameStatus, WatcherStatus } from "../../types";
+import {
+  Achievement,
+  Completion,
+  GameStatus,
+  UserStats,
+  WatcherStatus,
+} from "../../types";
 import { checkTrophy } from "../../utils/utils";
 import Sidebar from "../Sidebar/Sidebar";
 import SettingsPage from "../../pages/SettingsPage";
@@ -14,8 +20,8 @@ type CredentialsInfo = {
 };
 
 const STATUS_DOT: Record<WatcherStatus["kind"], string> = {
-  watching: "bg-live",
-  waiting: "bg-warn",
+  watching: "bg-bar",
+  waiting: "bg-gold",
   error: "bg-danger",
 };
 
@@ -26,14 +32,90 @@ const STATUS_LABEL: Record<WatcherStatus["kind"], string> = {
 };
 
 const HISTORY_LIMIT = 20;
+const NUMBER_FORMAT = new Intl.NumberFormat("it-IT");
+const COMPLETION_DATE_FORMAT = new Intl.DateTimeFormat("it-IT", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+const UPDATED_AT_FORMAT = new Intl.DateTimeFormat("it-IT", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function formatUpdatedAt(epoch: number) {
+  if (!epoch) return "";
+  return UPDATED_AT_FORMAT.format(new Date(epoch * 1000));
+}
+
+function StatCell({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5 bg-ink-950 px-3 py-2.5">
+      <dt className="text-[11px] text-fg-muted">{label}</dt>
+      <dd className="font-mono text-lg leading-none tabular-nums">{value}</dd>
+      {hint && (
+        <dd className="font-mono text-[10px] text-fg-faint">{hint}</dd>
+      )}
+    </div>
+  );
+}
+
+function formatCompletionDate(value: string) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : COMPLETION_DATE_FORMAT.format(date);
+}
+
+function CompletionRow({ completion }: { completion: Completion }) {
+  const date = formatCompletionDate(completion.awarded_at);
+
+  return (
+    <div className="flex items-center gap-3 border-t border-ink-700/70 py-2.5 first:border-t-0 first:pt-0">
+      {completion.icon ? (
+        <img
+          src={completion.icon}
+          alt=""
+          className="h-10 w-10 shrink-0 rounded border-2 border-gold/60 object-cover"
+        />
+      ) : (
+        <div className="h-10 w-10 shrink-0 rounded border-2 border-gold/60 bg-ink-950" />
+      )}
+
+      <div className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">
+          {completion.title}
+        </span>
+        {completion.console_name && (
+          <span className="block truncate text-[10px] text-fg-faint">
+            {completion.console_name}
+          </span>
+        )}
+      </div>
+
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <span className="rounded border border-gold/60 bg-gold/10 px-1.5 py-0.5 text-[10px] font-medium text-gold">
+          100%
+        </span>
+        {date && (
+          <span className="font-mono text-[10px] text-fg-faint">{date}</span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function SectionRule({ title, meta }: { title: string; meta?: string }) {
   return (
-    <div className="flex items-center gap-3">
-      <h2 className="font-display text-sm font-semibold tracking-tight text-fg">
-        {title}
-      </h2>
-      <span className="h-px flex-1 bg-ink-700" />
+    <div className="flex items-baseline justify-between gap-3 border-b border-accent/80 pb-1">
+      <h2 className="font-display text-sm font-normal text-accent">{title}</h2>
       {meta && <span className="meta">{meta}</span>}
     </div>
   );
@@ -46,16 +128,16 @@ function GamePanel({ game }: { game: GameStatus | null }) {
       : 0;
 
   return (
-    <section className="hud-frame panel p-5">
+    <section className="panel p-5">
       <div className="flex items-start gap-4">
         {game?.game_icon ? (
           <img
             src={game.game_icon}
             alt={game.game_title}
-            className="h-16 w-16 shrink-0 rounded-md border border-ink-600 object-cover"
+            className="h-16 w-16 shrink-0 rounded border-2 border-ink-600 object-cover"
           />
         ) : (
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-ink-600 bg-ink-950">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border-2 border-ink-600 bg-ink-950">
             <img
               src={cheevoBadge}
               alt=""
@@ -66,11 +148,11 @@ function GamePanel({ game }: { game: GameStatus | null }) {
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="min-w-0 truncate font-display text-[22px] font-semibold leading-tight tracking-tight">
+            <h2 className="min-w-0 truncate font-display text-[22px] font-normal leading-tight text-accent">
               {game ? game.game_title : "Nessun gioco rilevato"}
             </h2>
             {game?.hardcore && (
-              <span className="shrink-0 rounded border border-danger/40 bg-danger/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-danger">
+              <span className="shrink-0 rounded border border-gold/60 bg-gold/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-gold">
                 Hardcore
               </span>
             )}
@@ -85,7 +167,7 @@ function GamePanel({ game }: { game: GameStatus | null }) {
                 obiettivi sbloccati
               </p>
               <div
-                className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-700"
+                className="mt-2 h-1.5 w-full overflow-hidden rounded-full border border-ink-600 bg-ink-950"
                 role="progressbar"
                 aria-label="Obiettivi sbloccati"
                 aria-valuenow={game.unlocked}
@@ -93,12 +175,10 @@ function GamePanel({ game }: { game: GameStatus | null }) {
                 aria-valuemax={game.total}
               >
                 <div
-                  className="h-full rounded-full bg-ps transition-[width] duration-500"
-                  style={{
-                    width: `${percent}%`,
-                    backgroundImage:
-                      "repeating-linear-gradient(90deg, transparent 0 7px, rgba(16,22,27,0.45) 7px 9px)",
-                  }}
+                  className={`h-full transition-[width] duration-500 ${
+                    game.hardcore ? "bg-gold" : "bg-bar"
+                  }`}
+                  style={{ width: `${percent}%` }}
                 />
               </div>
             </>
@@ -122,10 +202,10 @@ function HistoryRow({ achievement }: { achievement: Achievement }) {
         <img
           src={achievement.badge}
           alt=""
-          className="h-10 w-10 shrink-0 rounded-md border border-ink-600 object-cover"
+          className="h-10 w-10 shrink-0 rounded border-2 border-ink-600 object-cover"
         />
       ) : (
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-ink-600 bg-ink-950">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border-2 border-ink-600 bg-ink-950">
           <img src={cheevoBadge} alt="" className="h-6 w-6 opacity-50" />
         </div>
       )}
@@ -136,10 +216,15 @@ function HistoryRow({ achievement }: { achievement: Achievement }) {
         <span className="truncate text-xs text-fg-muted">
           {achievement.description}
         </span>
+        {achievement.game_title && (
+          <span className="truncate text-[10px] text-fg-faint">
+            {achievement.game_title}
+          </span>
+        )}
       </div>
       <span className="flex shrink-0 items-center gap-1.5">
         <img src={checkTrophy(achievement.points)} alt="" className="h-4 w-4" />
-        <span className="font-mono text-xs text-fg-muted">
+        <span className="font-mono text-xs text-gold">
           {achievement.points}
         </span>
       </span>
@@ -152,6 +237,9 @@ function Dashboard() {
   const [game, setGame] = useState<GameStatus | null>(null);
   const [history, setHistory] = useState<Achievement[]>([]);
   const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
+  const [stats, setStats] = useState<UserStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
   const [watchStatuses, setWatchStatuses] = useState<
     Record<string, WatcherStatus>
   >({});
@@ -238,6 +326,49 @@ function Dashboard() {
       .catch((err) => console.error("Lettura credenziali fallita:", err));
   }, [activeSection]);
 
+  // Le statistiche vivono nel backend (cache di due minuti). Le richiediamo
+  // quando si apre la Dashboard e solo se le credenziali ci sono. Il pannello
+  // mostra "Carico..." finché non arriva la prima risposta.
+  useEffect(() => {
+    if (hasApiKey !== true || activeSection !== "dashboard") return;
+
+    let cancelled = false;
+
+    invoke<UserStats>("get_user_stats", { force: false })
+      .then((data) => {
+        if (cancelled) return;
+        setStats(data);
+        setStatsError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Lettura statistiche profilo fallita:", err);
+        setStatsError("Statistiche non disponibili.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSection, hasApiKey]);
+
+  const refreshStats = () => {
+    setStatsLoading(true);
+    setStatsError(null);
+    invoke<UserStats>("get_user_stats", { force: true })
+      .then(setStats)
+      .catch((err) => {
+        console.error("Aggiornamento statistiche fallito:", err);
+        setStatsError("Aggiornamento non riuscito. Riprova.");
+      })
+      .finally(() => setStatsLoading(false));
+  };
+
+  const openProfile = () => {
+    invoke("open_ra_profile").catch((err) =>
+      console.error("Apertura profilo RetroAchievements fallita:", err),
+    );
+  };
+
   const simulateAchievement = () =>
     invoke("simulate_achievement", { cheevo: achievements[0] }).catch((err) =>
       console.error("Simulazione achievement fallita:", err),
@@ -265,9 +396,9 @@ function Dashboard() {
       <Sidebar active={activeSection} onSelect={setActiveSection} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-ink-700/80 bg-ink-900/90 px-6 py-4 backdrop-blur md:px-8">
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-ink-600 bg-ink-950/95 px-6 py-4 backdrop-blur md:px-8">
           <div className="flex min-w-0 flex-col">
-            <h1 className="font-display text-xl font-semibold tracking-tight">
+            <h1 className="font-display text-xl font-normal text-accent">
               {isSettings ? "Impostazioni" : "Dashboard"}
             </h1>
             <p className="truncate text-xs text-fg-muted">
@@ -278,18 +409,41 @@ function Dashboard() {
           </div>
 
           {!isSettings && hasApiKey !== null && (
-            <span
-              className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium ${
+            <button
+              type="button"
+              onClick={
                 hasApiKey
-                  ? "border-live/30 bg-live/10 text-live"
-                  : "border-warn/30 bg-warn/10 text-warn"
+                  ? openProfile
+                  : () => setActiveSection("settings")
+              }
+              title={
+                hasApiKey
+                  ? "Apri il profilo RetroAchievements"
+                  : "Configura le credenziali"
+              }
+              className={`inline-flex shrink-0 items-center gap-2 rounded border px-3 py-1 text-[11px] font-medium transition-colors ${
+                hasApiKey
+                  ? "border-bar/30 bg-bar/10 text-bar hover:border-bar hover:bg-bar/20"
+                  : "border-gold/30 bg-gold/10 text-gold hover:border-gold hover:bg-gold/20"
               }`}
             >
-              <span
-                className={`status-dot ${hasApiKey ? "bg-live" : "bg-warn"}`}
-              />
-              {hasApiKey ? "Account collegato" : "API key mancante"}
-            </span>
+              {stats?.avatar ? (
+                <img
+                  src={stats.avatar}
+                  alt=""
+                  className="h-5 w-5 rounded border border-ink-600 object-cover"
+                />
+              ) : (
+                <span
+                  className={`status-dot ${
+                    hasApiKey ? "bg-bar" : "bg-gold"
+                  }`}
+                />
+              )}
+              {hasApiKey
+                ? stats?.username ?? "Account collegato"
+                : "API key mancante"}
+            </button>
           )}
         </header>
 
@@ -299,10 +453,118 @@ function Dashboard() {
               <>
                 <GamePanel game={game} />
 
+                {hasApiKey === true && (
+                  <section className="panel flex flex-col gap-4 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-accent/80 pb-2">
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        <h2 className="font-display text-sm font-normal text-accent">
+                          Profilo RetroAchievements
+                        </h2>
+                        {stats && (
+                          <span className="meta truncate">
+                            {stats.username}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={refreshStats}
+                        disabled={statsLoading}
+                        className="btn-ghost -mr-2 px-2 py-1 text-xs"
+                      >
+                        {statsLoading ? "Aggiorno..." : "Aggiorna"}
+                      </button>
+                    </div>
+
+                    {stats ? (
+                      <>
+                        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded border border-ink-600 bg-ink-600 sm:grid-cols-4">
+                          <StatCell
+                            label="Rank"
+                            value={
+                              stats.rank
+                                ? `#${NUMBER_FORMAT.format(stats.rank)}`
+                                : "—"
+                            }
+                            hint={
+                              stats.rank && stats.total_ranked
+                                ? `su ${NUMBER_FORMAT.format(
+                                    stats.total_ranked,
+                                  )}`
+                                : undefined
+                            }
+                          />
+                          <StatCell
+                            label="Punti"
+                            value={NUMBER_FORMAT.format(stats.total_points)}
+                            hint={`${NUMBER_FORMAT.format(
+                              stats.true_points,
+                            )} veri`}
+                          />
+                          <StatCell
+                            label="Completati"
+                            value={NUMBER_FORMAT.format(stats.games_completed)}
+                            hint={`${NUMBER_FORMAT.format(
+                              stats.games_beaten,
+                            )} battuti`}
+                          />
+                          <StatCell
+                            label="Giochi giocati"
+                            value={NUMBER_FORMAT.format(stats.games_played)}
+                          />
+                        </dl>
+                        {formatUpdatedAt(stats.fetched_at) && (
+                          <p className="text-right font-mono text-[10px] text-fg-faint">
+                            Aggiornato alle{" "}
+                            {formatUpdatedAt(stats.fetched_at)}
+                          </p>
+                        )}
+                        {statsError && (
+                          <p className="flex items-center gap-2 text-sm text-danger">
+                            <span className="status-dot bg-danger" />
+                            {statsError}
+                          </p>
+                        )}
+                      </>
+                    ) : statsError ? (
+                      <p className="flex items-center gap-2 text-sm text-danger">
+                        <span className="status-dot bg-danger" />
+                        {statsError}
+                      </p>
+                    ) : (
+                      <dl className="grid animate-pulse grid-cols-2 gap-px overflow-hidden rounded border border-ink-600 bg-ink-600 sm:grid-cols-4">
+                        {[0, 1, 2, 3].map((cell) => (
+                          <div
+                            key={cell}
+                            className="flex flex-col gap-2 bg-ink-950 px-3 py-2.5"
+                          >
+                            <span className="h-2.5 w-10 rounded bg-ink-700" />
+                            <span className="h-4 w-16 rounded bg-ink-700" />
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </section>
+                )}
+
+                {stats && stats.recent_completions.length > 0 && (
+                  <section className="flex flex-col gap-3">
+                    <SectionRule title="Ultimi completamenti" />
+                    <div className="flex flex-col">
+                      {stats.recent_completions.map((completion) => (
+                        <CompletionRow
+                          key={`${completion.title}-${completion.awarded_at}`}
+                          completion={completion}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {hasApiKey === false && (
                   <div
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border-y border-r border-warn/30 border-l-2 bg-warn/10 px-4 py-3 text-sm text-warn"
-                    style={{ borderLeftColor: "#e3a64a" }}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border-y border-r border-gold/30 border-l-2 bg-gold/10 px-4 py-3 text-sm text-gold"
+                    style={{ borderLeftColor: "rgb(var(--gold))" }}
                   >
                     <span>
                       Nessuna API key salvata: gli achievement arriveranno senza
@@ -311,7 +573,7 @@ function Dashboard() {
                     <button
                       type="button"
                       onClick={() => setActiveSection("settings")}
-                      className="font-semibold underline decoration-warn/40 underline-offset-2 transition-colors hover:decoration-warn"
+                      className="font-semibold underline decoration-gold/40 underline-offset-2 transition-colors hover:decoration-gold"
                     >
                       Configura le credenziali
                     </button>
@@ -335,10 +597,6 @@ function Dashboard() {
                           <span
                             className={`status-dot mt-1.5 ${
                               STATUS_DOT[status.kind]
-                            } ${
-                              status.kind === "watching"
-                                ? "animate-status-pulse"
-                                : ""
                             }`}
                           />
                           <div className="min-w-0 flex-1">
@@ -363,7 +621,7 @@ function Dashboard() {
                 <section className="flex flex-col gap-3">
                   <SectionRule title="Achievement recenti" />
                   {history.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-ink-600 px-4 py-8 text-center">
+                    <div className="rounded border border-dashed border-ink-600 px-4 py-8 text-center">
                       <p className="text-sm text-fg-muted">
                         Nessun achievement registrato.
                       </p>
@@ -385,7 +643,7 @@ function Dashboard() {
 
                 {import.meta.env.DEV && (
                   <details className="panel px-4 py-3 text-sm">
-                    <summary className="cursor-pointer font-medium text-fg-muted marker:text-ps">
+                    <summary className="cursor-pointer font-medium text-fg-muted marker:text-accent">
                       Strumenti di sviluppo
                     </summary>
                     <div className="mt-3 flex flex-wrap gap-2">

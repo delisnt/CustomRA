@@ -12,13 +12,26 @@ segue [SemVer](https://semver.org/lang/it/).
   d'accento (barra laterale PS4/Xbox 360, etichette PS4/PS5, punti e
   gamerscore). Scegliendo uno stile si parte dalla sua tavolozza, con un
   pulsante per ripristinarla.
+- Dashboard più ricca: rank, punti e punti veri, giochi completati/battuti/
+  giocati e ultimi completamenti, letti dal profilo RetroAchievements con cache
+  di due minuti e pulsante di aggiornamento.
+- Toast in stile RetroAchievements: fondo box RA, titolo blu, bordo e punti oro.
+- Avatar dell'utente nel chip dell'account e apertura del profilo RA nel
+  browser; ora dell'ultima lettura delle statistiche e skeleton di caricamento.
+- Gli achievement recenti mostrano anche il gioco in cui sono stati sbloccati.
+- Tema dell'interfaccia completo con gli schemi RetroAchievements: scuro, nero
+  e chiaro, scelti da Impostazioni → Tema, applicati subito e persistiti in
+  `ui.json`.
 
 ### Modificato
 
-- Interfaccia ridisegnata in stile console scura: sidebar con marchio e stato,
-  pannello del gioco con barra di avanzamento a tacche, watcher e storico
-  separati da linee, form e impostazioni uniformati (colori, tipografia,
-  focus). La finestra overlay resta trasparente.
+- Impostazioni dei toast con slider al posto dei campi numerici e anteprima
+  sticky con tab Achievement/Stato gioco aggiornata in tempo reale.
+- Interfaccia allineata al tema scuro di RetroAchievements: superfici
+  `#1a1a1a`/`#232323`/`#161616`, Verdana, titoli blu con bordo inferiore,
+  pulsanti oro su fondo embed, barre blu/oro e badge con bordo da 2px. Restano
+  la sidebar con stato, il pannello del gioco, i form uniformati e la finestra
+  overlay trasparente.
 
 ## [0.1.0] - 2026-12-10
 

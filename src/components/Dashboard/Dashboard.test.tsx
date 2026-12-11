@@ -1,9 +1,29 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { listeners, watcherStatuses } = vi.hoisted(() => ({
+const { listeners, watcherStatuses, userStats } = vi.hoisted(() => ({
   listeners: new Map<string, (event: { payload: unknown }) => void>(),
   watcherStatuses: [] as unknown[],
+  userStats: {
+    username: "danie",
+    avatar: "",
+    fetched_at: 1765000000,
+    total_points: 1234,
+    true_points: 5678,
+    rank: 4616,
+    total_ranked: 45654,
+    games_played: 187,
+    games_completed: 23,
+    games_beaten: 41,
+    recent_completions: [
+      {
+        title: "Chrono Trigger",
+        icon: "",
+        console_name: "SNES",
+        awarded_at: "2026-01-02T00:00:00+00:00",
+      },
+    ],
+  },
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -13,6 +33,9 @@ vi.mock("@tauri-apps/api/core", () => ({
     }
     if (command === "get_achievement_history") {
       return Promise.resolve([]);
+    }
+    if (command === "get_user_stats") {
+      return Promise.resolve(userStats);
     }
     return Promise.resolve({ username: null, has_api_key: true });
   }),
@@ -83,6 +106,44 @@ describe("Dashboard", () => {
       listeners.get("game-unloaded")?.({ payload: null });
     });
     expect(await screen.findByText("Nessun gioco rilevato")).toBeInTheDocument();
+  });
+
+  it("mostra rank, statistiche e ultimi completamenti", async () => {
+    render(<Dashboard />);
+
+    // Il separatore delle migliaia dipende dall'ICU disponibile nell'ambiente.
+    expect(await screen.findByText(/^#4[.,]?616$/)).toBeInTheDocument();
+    expect(screen.getByText(/^su 45[.,]?654$/)).toBeInTheDocument();
+    expect(screen.getByText(/^1[.,]?234$/)).toBeInTheDocument();
+    expect(screen.getByText(/^5[.,]?678 veri$/)).toBeInTheDocument();
+    expect(screen.getByText("23")).toBeInTheDocument();
+    expect(screen.getByText("41 battuti")).toBeInTheDocument();
+    expect(screen.getByText("187")).toBeInTheDocument();
+    expect(screen.getByText("Ultimi completamenti")).toBeInTheDocument();
+    expect(screen.getByText("Chrono Trigger")).toBeInTheDocument();
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByText(/Aggiornato alle/)).toBeInTheDocument();
+  });
+
+  it("mostra il gioco di provenienza negli achievement recenti", async () => {
+    render(<Dashboard />);
+    await screen.findByText("Nessun gioco rilevato");
+
+    act(() => {
+      listeners.get("achievement-sent")?.({
+        payload: {
+          id: 99,
+          title: "Primo passo",
+          description: "Completa il tutorial",
+          type: "progression",
+          points: 10,
+          game_title: "Secret of Mana",
+        },
+      });
+    });
+
+    expect(await screen.findByText("Primo passo")).toBeInTheDocument();
+    expect(screen.getByText("Secret of Mana")).toBeInTheDocument();
   });
 
   it("mostra il badge hardcore quando il log lo segnala", async () => {

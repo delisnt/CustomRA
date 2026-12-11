@@ -8,6 +8,7 @@ export const achievements: Achievement[] = [
     points: 10,
     type: "progression",
     badge: undefined,
+    game_title: "Mock Game",
   },
   {
     id: 2,
@@ -16,6 +17,7 @@ export const achievements: Achievement[] = [
     points: 25,
     type: "progression",
     badge: undefined,
+    game_title: "Mock Game",
   },
   {
     id: 3,
@@ -24,5 +26,6 @@ export const achievements: Achievement[] = [
     points: 100,
     type: "missable",
     badge: undefined,
+    game_title: "Mock Game",
   },
 ];

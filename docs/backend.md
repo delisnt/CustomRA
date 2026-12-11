@@ -33,6 +33,7 @@ pub struct AppState {
     pub watcher_generation: AtomicU64,
     pub watcher_statuses: Mutex<HashMap<String, WatcherStatus>>,
     pub history: Mutex<VecDeque<Achievement>>,
+    pub stats_cache: Mutex<Option<StatsCache>>,
 }
 ```
 
@@ -46,6 +47,9 @@ pub struct AppState {
 - `history`: ultimi 20 achievement sbloccati (dal più recente), alimentato da
   `remember_achievement` e persistito in `history.json`, così sopravvive al
   riavvio dell'app.
+- `stats_cache`: ultime statistiche del profilo RetroAchievements, con l'istante
+  della lettura. Scade dopo 120 secondi; `get_user_stats` può ignorarla con
+  `force: true` (pulsante **Aggiorna** della Dashboard).
 
 ## Comandi Tauri
 
@@ -57,6 +61,8 @@ Registrati in `invoke_handler`:
 | `delete_credentials` | — | `()` | Rimuove da `credentials.json` la chiave cifrata, l'eventuale chiave legacy in chiaro e lo username, e svuota lo stato in memoria. |
 | `get_credentials` | — | `CredentialsInfo { username, has_api_key }` | Dice solo *se* esiste una chiave, mai il valore. |
 | `verify_credentials` | `apiKey: string \| null`, `username: string` | `()` | Chiama `API_GetUserProfile` e conferma la coppia username/API key. Se `apiKey` è vuota usa quella salvata. |
+| `get_user_stats` | `force: boolean` | `UserStats` | Legge avatar, punti, rank, giochi completati/battuti/giocati e gli ultimi completamenti; include `fetched_at` (secondi Unix) dell'ultima lettura. Usa la cache di 120 s, saltata con `force: true`. |
+| `open_ra_profile` | — | `()` | Apre `retroachievements.org/user/<username>` nel browser di sistema tramite `tauri-plugin-opener`. |
 | `save_emulators` | `emulators: EmulatorConfig[]` | `()` | Espande le variabili d'ambiente, salva in `emulators.json` e riavvia i watcher. |
 | `get_emulators` | — | `EmulatorConfig[]` | Legge la configurazione e espande i percorsi. |
 | `detect_emulators` | — | `EmulatorConfig[]` | Cerca RetroArch, PCSX2 e Dolphin nei percorsi più comuni e restituisce solo quelli con un log esistente. |
@@ -148,7 +154,9 @@ incrementa `active_status.unlocked` (senza superare il totale) ed emette
 senza mostrare un toast. Se l'incremento porta `unlocked` al totale emette
 anche `game-completed`, che l'Overlay trasforma in un toast di completamento.
 Poi sincronizza l'overlay e, se ci sono credenziali, chiama `get_achievement`
-ed emette `achievement-sent`.
+ed emette `achievement-sent`. Prima di salvarlo nello storico e di emetterlo,
+il watcher aggiunge `game_title` prendendolo dallo `GameStatus` attivo: l'API
+dell'achievement non restituisce il gioco.
 
 Senza credenziali non si chiama l'API: si emette comunque il gioco corrente con
 titolo di ripiego `Game <id>` e progresso `0/0`, e si logga un avviso su stderr.
@@ -197,6 +205,17 @@ secondo tra una e l'altra, come chiede RetroAchievements.
 |---|---|---|
 | `API_GetGameInfoAndUserProgress.php` | titolo gioco, icona, achievement sbloccati/totali | `?z=<user>&y=<key>&u=<user>&g=<game_id>` |
 | `API_GetAchievementUnlocks.php` | dettagli dell'achievement sbloccato | `?z=<user>&y=<key>&a=<id>&c=1` |
+| `API_GetUserSummary.php` | avatar, punti, punti veri, rank e totale classificati | `?z=<user>&y=<key>&u=<user>&g=0&a=0` |
+| `API_GetUserAwards.php` | giochi completati/battuti e ultimi completamenti | `?z=<user>&y=<key>&u=<user>` |
+| `API_GetUserCompletionProgress.php` | solo il totale dei giochi giocati | `?z=<user>&y=<key>&u=<user>&c=1` |
+
+Le tre chiamate delle statistiche passano dallo stesso `get_json()`, quindi
+`throttle()` le distanzia di almeno un secondo; per questo la Dashboard mostra
+un caricamento e il backend tiene una cache di due minuti. Gli ultimi
+completamenti sono gli award di tipo `Mastery/Completion`, ordinati in locale
+per `AwardedAt` (l'API usa l'ordine di visualizzazione) e limitati a cinque.
+Il riepilogo utente sostituisce il profilo perché è l'endpoint documentato che
+espone `Rank` e `TotalRanked`.
 
 `get_json()` gestisce esplicitamente:
 

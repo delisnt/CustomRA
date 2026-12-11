@@ -70,31 +70,44 @@ Overlay
 
 ## Aspetto della GUI
 
-Dashboard e Impostazioni hanno un tema scuro da console, definito in
-`tailwind.config.js` e in `src/index.css`.
+Dashboard e Impostazioni seguono gli schemi di RetroAchievements (**scuro**,
+**nero**, **chiaro**), ricavati da RAWeb (`resources/css/theme.css`,
+`button.css`, `progress.css`) e definiti in `tailwind.config.js` e
+`src/index.css`.
 
-| Token | Valore | Uso |
+| Token | Scuro | Uso |
 |---|---|---|
-| `ink-900` / `ink-850` | `#10161b` / `#131b21` | sfondo finestra e pannelli |
-| `ink-700` / `ink-600` | `#1e2932` / `#2a3742` | linee e bordi |
-| `fg` / `fg-muted` / `fg-faint` | `#e6edf3` / `#93a4b3` / `#7b8c9a` | testo, testo secondario, note |
-| `ps` | `#3f9be0` | azioni, selezione, barra progressi |
-| `live` / `warn` / `danger` | `#8fc74a` / `#e3a64a` / `#e06060` | stato watcher e feedback |
+| `ink-900` / `ink-950` / `ink-850` | `#1a1a1a` / `#161616` / `#232323` | sfondo pagina, embed, box |
+| `ink-800` / `ink-600` / `ink-500` | `#2a2a2a` / `#2a2a2a` / `#5a5a5a` | hover, bordi, divider |
+| `fg` / `fg-muted` / `fg-faint` | `#c8c8c8` / `#a3a3a3` / `#7d7d7d` | testo, secondario, note |
+| `accent` | `#2c97fa` | titoli e bordo dei titoli (grigio scuro nel chiaro) |
+| `bar` | `#2c97fa` | focus, selezione, stato attivo e barra softcore |
+| `gold` | `#cc9900` | pulsanti, link, hardcore, badge 100% |
+| `danger` | `#ff5252` | errori e stato watcher |
 
-I font sono quelli di Windows, così l'app resta utilizzabile offline:
-**Bahnschrift** per titoli e intestazioni (`font-display`), **Segoe UI
-Variable** per il testo (`font-sans`), **Cascadia Mono** per numeri, percorsi e
-metadati (`font-mono`).
+Lo schema **nero** abbassa le superfici a `#0a0a0a`/`#141414`/`#000`; lo schema
+**chiaro** usa `#f8f8f8`/`#fff`/`#f1f1f1`, testo `#424242`, oro `#a87e00` e blu
+`#0b71c1`, come i temi RA. I colori sono variabili CSS, quindi le classi non
+cambiano al cambio tema.
+
+Il font è **Verdana** (con Arial di riserva) sia per il testo sia per i titoli,
+come sul sito; **Cascadia Mono** resta per numeri, percorsi e metadati. I tratti
+caratteristici di RA sono: titoli con bordo inferiore di 1px, pulsanti oro su
+fondo embed con bordo sottile, angoli da 4px e badge con bordo da 2px. La barra
+del gioco è alta 6px con bordo ed è oro in hardcore, blu altrimenti.
+
+Il tema si sceglie in **Impostazioni → Tema** (`ThemeSettings`):
+`saveScheme()` scrive `ui.json` e applica subito
+`data-scheme="dark|black|light"` sull'elemento `html`; lo schema viene anche
+copiato in `localStorage` per applicarlo prima del primo render. Per la finestra
+principale `applyScheme()` aggiorna `setTheme` e `setBackgroundColor`, mentre
+l'overlay trasparente resta invariato.
 
 Le classi condivise stanno in `src/index.css` (`@layer components`): `.field`,
 `.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`, `.label`,
-`.panel`, `.meta`, `.hud-frame`. Il pannello del gioco usa `.hud-frame` per i
-due angoli in accento e una barra di avanzamento con tacche; le altre sezioni
-sono piatte, separate da linee.
+`.panel`, `.meta`.
 
-Il `body` non ha sfondo: la finestra `overlay` deve restare trasparente. Lo
-sfondo scuro della finestra principale viene da `main` e da
-`backgroundColor`/`theme` in `tauri.conf.json`.
+Il `body` non ha sfondo: la finestra `overlay` deve restare trasparente.
 
 ### Toast
 
@@ -172,13 +185,18 @@ durata configurata.
 2. emette `toast-settings-updated`, così l'overlay aperto si aggiorna subito
    senza riavvio.
 
+Nel form i valori numerici sono **slider** con valore corrente in oro e limiti
+scritti sotto la barra (la durata è in secondi). L'anteprima in alto è
+**sticky**: resta visibile mentre si scorrono i controlli, ha due tab
+(Achievement / Stato gioco) e si aggiorna a ogni movimento senza salvare.
+
 Prima del salvataggio i valori sono limitati con `clampToastSettings()`.
 
 Campi (`ToastSettings`):
 
 | Campo | Default | Limiti |
 |---|---|---|
-| `style` | `classic` | `classic` · `ps4` · `ps5` · `xbox360` |
+| `style` | `classic` | `classic` · `ra` · `ps4` · `ps5` · `xbox360` |
 | `position` | `top-left` | 8 posizioni (angoli, lati, centro alto/basso) |
 | `offsetX` / `offsetY` | 8 px | 0–200 |
 | `durationMs` | 3000 | 1000–10000 |
@@ -190,9 +208,10 @@ Campi (`ToastSettings`):
 | `accentColor` | dipende dallo stile | tutti gli stili |
 
 I colori di partenza di ogni stile sono in `TOAST_STYLE_COLORS`
-(`src/constants/toastThemes.ts`): classico nero/bianco, PS4 blu, PS5 bianco,
-Xbox 360 verde. `normalizeToastSettings()` completa le impostazioni salvate
-prima dell'introduzione di `accentColor` usando la tavolozza dello stile.
+(`src/constants/toastThemes.ts`): classico nero/bianco, RetroAchievements
+`#232323` con titolo blu e accento oro, PS4 blu, PS5 bianco, Xbox 360 verde.
+`normalizeToastSettings()` completa le impostazioni salvate prima
+dell'introduzione di `accentColor` usando la tavolozza dello stile.
 
 Preset disponibili (`src/constants/toastPresets.ts`): **Classico**, **Neon**,
 **Minimal**, **Retro CRT**. Un preset sovrascrive *tutte* le impostazioni,
@@ -227,6 +246,17 @@ La sezione dashboard mostra:
   `game-loaded`, aggiornati da `game-progress-updated` a ogni sblocco e azzerati
   da `game-unloaded` alla chiusura del gioco; se il log segnala `hardcore
   enabled` compare il badge **Hardcore**;
+- **Profilo RetroAchievements** — quando l'account è collegato invoca
+  `get_user_stats` e mostra rank (con il totale dei classificati), punti (con i
+  punti veri come nota), giochi completati (con i battuti come nota), giochi
+  giocati, avatar e nome utente, più l'ora dell'ultima lettura. Il chip in alto
+  apre il profilo RA nel browser (`open_ra_profile`), **Aggiorna** forza la
+  lettura saltando la cache del backend, e durante il primo caricamento il
+  pannello mostra quattro celle skeleton; errori e caricamento restano dentro
+  il pannello, senza nascondere il resto;
+- **Ultimi completamenti** — fino a cinque award `Mastery/Completion`
+  restituiti da `get_user_stats`, con icona, console, badge 100% e data del
+  premio;
 - **Banner credenziali** — se `get_credentials` risponde `has_api_key: false`
   compare un avviso che porta a Impostazioni;
 - **Stato emulatori** — ascolta `watcher-status` e mostra un pallino
@@ -234,8 +264,9 @@ La sezione dashboard mostra:
   quindi due emulatori possono condividere lo stesso log);
 - **Achievement recenti** — legge `get_achievement_history` al montaggio e
   ascolta `achievement-sent` per aggiungere i nuovi in cima (max 20, badge,
-  titolo, descrizione e punti). Lo storico è persistito in `history.json`,
-  quindi resta anche dopo un riavvio.
+  titolo, descrizione, gioco di provenienza e punti). Lo storico è persistito
+  in `history.json`, quindi resta anche dopo un riavvio; gli achievement
+  salvati prima dell'introduzione di `game_title` mostrano solo le altre righe.
 
 I pulsanti di simulazione (`simulate_achievement` / `simulate_game_status`)
 sono dentro un `details` "Strumenti di sviluppo" visibile solo con
