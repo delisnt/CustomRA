@@ -79,7 +79,8 @@ function ToastQueue() {
             return (
               <NoticeToast
                 key={item.toastId}
-                hotkey={item.data.hotkey}
+                title={item.data.title}
+                text={item.data.text}
                 entryDelay={entryDelay}
               />
             );

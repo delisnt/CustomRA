@@ -3,6 +3,7 @@ import EmulatorSettingsForm from "../components/EmulatorSettingsForm/EmulatorSet
 import CredentialsForm from "../components/CredentialsForm/CredentialsForm";
 import StartupSettings from "../components/StartupSettings/StartupSettings";
 import LogSettings from "../components/LogSettings/LogSettings";
+import PanelSettings from "../components/PanelSettings/PanelSettings";
 import ThemeSettings from "../components/ThemeSettings/ThemeSettings";
 import SettingsSection from "../components/SettingsSection/SettingsSection";
 
@@ -42,6 +43,13 @@ function SettingsPage() {
         description="Come si comporta RAbuddy quando accendi il PC."
       >
         <StartupSettings />
+      </SettingsSection>
+
+      <SettingsSection
+        title="Pannello di gioco"
+        description="La schermata che si apre sopra l'emulatore con F10."
+      >
+        <PanelSettings />
       </SettingsSection>
 
       <SettingsSection

@@ -269,6 +269,19 @@ pub fn simulate_game_status(app: AppHandle, status: GameStatus) {
     let _ = app.emit("game-loaded", status);
 }
 
+/// Preferenza: apri il pannello da solo all'avvio del gioco.
+#[tauri::command]
+pub fn get_panel_auto_open(state: tauri::State<AppState>) -> bool {
+    state
+        .panel_auto_open
+        .load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn set_panel_auto_open(app: AppHandle, enabled: bool) -> Result<(), String> {
+    crate::panel::set_auto_open(&app, enabled)
+}
+
 /// Chiude il pannello (Esc nel frontend) e restituisce il focus al gioco.
 #[tauri::command]
 pub fn close_panel(app: tauri::AppHandle) {

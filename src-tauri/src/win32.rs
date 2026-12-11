@@ -6,6 +6,7 @@ use winapi::shared::windef::{HWND, POINT, RECT};
 use winapi::um::handleapi::CloseHandle;
 use winapi::um::processthreadsapi::OpenProcess;
 use winapi::um::psapi::GetModuleBaseNameW;
+use winapi::um::shellapi::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use winapi::um::winnt::{PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
 use winapi::um::winuser::{
     ClientToScreen, EnumWindows, GetAncestor, GetClientRect, GetForegroundWindow, GetWindowTextW,
@@ -158,6 +159,14 @@ fn find_hwnd_by_process(process_name: &str) -> Option<HWND> {
 
 pub(crate) fn get_client_rect_by_process(process_name: &str) -> Option<RECT> {
     find_hwnd_by_process(process_name).and_then(|hwnd| unsafe { client_rect(hwnd) })
+}
+
+/// Vero se Windows segnala un'app Direct3D a schermo intero esclusivo: sopra
+/// non si può disegnare un pannello, quindi aprirlo darebbe una schermata vuota.
+pub(crate) fn is_exclusive_fullscreen() -> bool {
+    let mut state = 0;
+    let hr = unsafe { SHQueryUserNotificationState(&mut state) };
+    hr >= 0 && state == QUNS_RUNNING_D3D_FULL_SCREEN
 }
 
 /// Client area dell'emulatore agganciato, in coordinate schermo.

@@ -58,7 +58,9 @@ pub fn run() {
             commands::get_watcher_statuses,
             commands::get_achievement_history,
             commands::open_log_folder,
-            commands::close_panel
+            commands::close_panel,
+            commands::get_panel_auto_open,
+            commands::set_panel_auto_open
         ])
         // Chiudere la finestra la nasconde soltanto: l'app resta nella tray e
         // continua a seguire i log. Per uscire c'è la voce "Esci".
@@ -161,6 +163,7 @@ pub fn run() {
                 // Nascosto e click-through finché non viene aperto.
                 let _ = panel.set_ignore_cursor_events(true);
             }
+            panel::load_preferences(app.handle());
             panel::register_shortcut(app.handle());
 
             tray::setup_tray(app.handle())?;

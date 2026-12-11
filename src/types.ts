@@ -186,7 +186,7 @@ export type ToastItem =
   | { kind: "achievement"; toastId: string; data: Achievement }
   | { kind: "game-status"; toastId: string; data: GameStatus }
   | { kind: "game-completed"; toastId: string; data: GameStatus }
-  | { kind: "notice"; toastId: string; data: { hotkey: string } };
+  | { kind: "notice"; toastId: string; data: { title: string; text: string } };
 
 export type Achievements = {
   queue: ToastItem[];

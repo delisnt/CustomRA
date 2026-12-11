@@ -15,7 +15,7 @@ src/
 ├── secret.rs               cifratura DPAPI dei segreti
 ├── win32.rs                aggancio finestre (EnumWindows, client rect)
 ├── overlay.rs              posizione e visibilità della finestra overlay
-├── panel.rs                finestra a pannello: combo globale (F10), apertura sopra
+├── panel.rs                finestra a pannello: combo globale (F10), guardie, apertura sopra
 │                           l'emulatore, focus restituito alla chiusura
 ├── tray.rs                 icona tray e menu Mostra/Esci
 ├── watcher.rs              thread dei log, parsing righe, emissione eventi

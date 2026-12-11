@@ -2,10 +2,15 @@
 //! prende il focus e lo restituisce al gioco quando si chiude.
 
 use crate::logging::log_line;
-use crate::state::{ActiveGame, AppState};
-use crate::win32::{find_target_window, focus_window, get_client_rect_for_target};
+use crate::state::{ActiveGame, AppState, PANEL_AUTO_OPEN_KEY, PANEL_STORE};
+use crate::win32::{
+    find_target_window, focus_window, get_client_rect_for_target, is_exclusive_fullscreen,
+    is_target_foreground,
+};
+use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_store::StoreExt;
 
 /// Label della finestra pannello.
 pub(crate) const PANEL_WINDOW: &str = "panel";
@@ -16,6 +21,28 @@ const PANEL_VISIBILITY_EVENT: &str = "panel-visibility";
 /// Evento verso l'overlay quando la finestra principale cede il posto al
 /// pannello: il payload è la combo da mostrare nell'avviso.
 const OVERLAY_MODE_EVENT: &str = "overlay-mode";
+/// Evento verso l'overlay quando il pannello non può aprirsi: il payload è il
+/// motivo (`fullscreen`).
+const PANEL_BLOCKED_EVENT: &str = "panel-blocked";
+
+/// Perché il pannello non può aprirsi sopra il gioco.
+#[derive(Debug, PartialEq)]
+enum Block {
+    /// L'emulatore non è in primo piano: meglio non coprire altre app.
+    NotForeground,
+    /// Schermo intero esclusivo: il pannello non sarebbe visibile.
+    ExclusiveFullscreen,
+}
+
+fn block_reason(emulator_foreground: bool, exclusive_fullscreen: bool) -> Option<Block> {
+    if !emulator_foreground {
+        Some(Block::NotForeground)
+    } else if exclusive_fullscreen {
+        Some(Block::ExclusiveFullscreen)
+    } else {
+        None
+    }
+}
 
 /// Cosa fare quando si preme la combo.
 #[derive(Debug, PartialEq)]
@@ -49,10 +76,12 @@ fn main_action(
     now_active: bool,
     main_visible: bool,
     hidden_by_game: bool,
+    can_open_panel: bool,
 ) -> MainAction {
     match (was_active, now_active) {
-        // Parte un gioco: la main cede il posto al pannello, se era visibile.
-        (false, true) if main_visible => MainAction::Hide,
+        // Parte un gioco: la main cede il posto al pannello, se era visibile e
+        // se il pannello può davvero aprirsi (altrimenti resterebbe il vuoto).
+        (false, true) if main_visible && can_open_panel => MainAction::Hide,
         // Il gioco finisce: torna solo se l'avevamo nascosta noi.
         (true, false) if hidden_by_game => MainAction::Restore,
         _ => MainAction::Keep,
@@ -87,6 +116,31 @@ pub(crate) fn register_shortcut(app: &AppHandle) {
     }
 }
 
+/// Legge la preferenza di apertura automatica salvata (default: spenta).
+pub(crate) fn load_preferences(app: &AppHandle) {
+    let enabled = app
+        .store(PANEL_STORE)
+        .ok()
+        .and_then(|store| store.get(PANEL_AUTO_OPEN_KEY))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    app.state::<AppState>()
+        .panel_auto_open
+        .store(enabled, Ordering::Relaxed);
+}
+
+/// Salva la preferenza: se il salvataggio fallisce l'errore torna alla UI e il
+/// valore in memoria non cambia, così interfaccia e backend restano allineati.
+pub(crate) fn set_auto_open(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let store = app.store(PANEL_STORE).map_err(|e| e.to_string())?;
+    store.set(PANEL_AUTO_OPEN_KEY, serde_json::json!(enabled));
+    store.save().map_err(|e| e.to_string())?;
+    app.state::<AppState>()
+        .panel_auto_open
+        .store(enabled, Ordering::Relaxed);
+    Ok(())
+}
+
 /// Aggiorna il gioco agganciato. Se il gioco finisce con il pannello aperto,
 /// il pannello si chiude da solo.
 pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
@@ -100,7 +154,33 @@ pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
         .is_some_and(|window| window.is_visible().unwrap_or(false));
     let hidden_by_game = *state.main_hidden_by_game.lock().unwrap();
 
-    match main_action(was_active, now_active, main_visible, hidden_by_game) {
+    // Le guardie contano solo all'avvio del gioco.
+    let starting = !was_active && now_active;
+    let block = if starting {
+        let target = state
+            .active_game
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|g| g.target.clone());
+        target.and_then(|t| block_reason(is_target_foreground(&t), is_exclusive_fullscreen()))
+    } else {
+        None
+    };
+    if block == Some(Block::ExclusiveFullscreen) {
+        // Niente schermata vuota: spiega cosa fare invece di aprire a vuoto.
+        let _ = app.emit(PANEL_BLOCKED_EVENT, "fullscreen");
+    }
+
+    let action = main_action(
+        was_active,
+        now_active,
+        main_visible,
+        hidden_by_game,
+        block.is_none(),
+    );
+
+    match action {
         MainAction::Hide => {
             if let Some(window) = &main {
                 let _ = window.hide();
@@ -116,6 +196,11 @@ pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
             *state.main_hidden_by_game.lock().unwrap() = false;
         }
         MainAction::Keep => {}
+    }
+
+    // Apertura automatica: solo se l'utente la vuole e le guardie lo permettono.
+    if starting && block.is_none() && state.panel_auto_open.load(Ordering::Relaxed) {
+        open(app);
     }
 
     if !now_active && is_open(app) {
@@ -161,7 +246,12 @@ pub(crate) fn toggle_panel(app: &AppHandle) {
         .is_some();
     match toggle_action(is_open(app), game_active) {
         ToggleAction::Open => {
-            open(app);
+            // Anche a mano: sopra uno schermo intero esclusivo non si vedrebbe.
+            if is_exclusive_fullscreen() {
+                let _ = app.emit(PANEL_BLOCKED_EVENT, "fullscreen");
+            } else {
+                open(app);
+            }
         }
         ToggleAction::Close => close(app, true),
         ToggleAction::Ignore => {}
@@ -240,24 +330,53 @@ mod tests {
 
     #[test]
     fn all_avvio_del_gioco_la_main_visibile_si_nasconde() {
-        assert_eq!(main_action(false, true, true, false), MainAction::Hide);
+        assert_eq!(
+            main_action(false, true, true, false, true),
+            MainAction::Hide
+        );
     }
 
     #[test]
     fn se_l_app_era_in_tray_la_main_non_si_tocca() {
-        assert_eq!(main_action(false, true, false, false), MainAction::Keep);
+        assert_eq!(
+            main_action(false, true, false, false, true),
+            MainAction::Keep
+        );
         // E a fine gioco non compare dal nulla.
-        assert_eq!(main_action(true, false, false, false), MainAction::Keep);
+        assert_eq!(
+            main_action(true, false, false, false, true),
+            MainAction::Keep
+        );
     }
 
     #[test]
     fn a_fine_gioco_la_main_torna_solo_se_l_abbiamo_nascosta() {
-        assert_eq!(main_action(true, false, false, true), MainAction::Restore);
+        assert_eq!(
+            main_action(true, false, false, true, true),
+            MainAction::Restore
+        );
     }
 
     #[test]
     fn il_cambio_di_gioco_non_sfarfalla() {
-        assert_eq!(main_action(true, true, false, true), MainAction::Keep);
+        assert_eq!(main_action(true, true, false, true, true), MainAction::Keep);
+    }
+
+    #[test]
+    fn se_il_pannello_non_puo_aprirsi_la_main_resta() {
+        assert_eq!(
+            main_action(false, true, true, false, false),
+            MainAction::Keep
+        );
+    }
+
+    #[test]
+    fn le_guardie_bloccano_fuori_fuoco_e_schermo_intero() {
+        assert_eq!(block_reason(true, false), None);
+        assert_eq!(block_reason(false, false), Some(Block::NotForeground));
+        assert_eq!(block_reason(true, true), Some(Block::ExclusiveFullscreen));
+        // Fuori fuoco prevale: niente avviso se l'utente sta già altrove.
+        assert_eq!(block_reason(false, true), Some(Block::NotForeground));
     }
 
     #[test]

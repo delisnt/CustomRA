@@ -4,8 +4,8 @@ import { ToastSettings } from "../../types";
 import { useStore } from "../../store/store";
 
 type NoticeToastProps = {
-  /** Combo che apre il pannello, mostrata nel testo (es. "F10"). */
-  hotkey: string;
+  title: string;
+  text: string;
   settings?: ToastSettings;
   disableEntryAnimation?: boolean;
   entryDelay?: number;
@@ -13,12 +13,13 @@ type NoticeToastProps = {
 };
 
 /**
- * Avviso di passaggio in overlay: compare quando parte un gioco e la finestra
- * principale cede il posto al pannello. Riusa il tema del toast di stato gioco,
- * quindi segue lo stile scelto dall'utente.
+ * Avviso generico dell'app nell'overlay (passaggio in overlay, pannello non
+ * disponibile). Riusa il tema del toast di stato gioco, quindi segue lo stile
+ * scelto dall'utente.
  */
 function NoticeToast({
-  hotkey,
+  title,
+  text,
   settings: overrideSettings,
   disableEntryAnimation,
   entryDelay,
@@ -37,10 +38,8 @@ function NoticeToast({
     >
       <div className={theme.content} style={{ background: theme.background }}>
         <div className={theme.body}>
-          <span className={theme.titleClass}>RAbuddy è passato in overlay</span>
-          <span className={theme.subtitleClass}>
-            Premi {hotkey} per aprire il pannello
-          </span>
+          <span className={theme.titleClass}>{title}</span>
+          <span className={theme.subtitleClass}>{text}</span>
         </div>
       </div>
     </AchievementToastContainer>
