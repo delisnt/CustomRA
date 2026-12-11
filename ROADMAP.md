@@ -77,24 +77,24 @@ sostituisce la finestra principale dell'app: la main si nasconde e il pannello
 diventa l'interfaccia con cui si consultano gioco e obiettivi. La finestra dei
 toast resta indipendente.
 
-- [ ] **Combo globale e finestra a pannello** (M, P1)
+- [x] **Combo globale e finestra a pannello** (M, P1, fatto)
   Finestra propria, trasparente e a schermo intero, nascosta finché non si preme
   la combo (configurabile; default `F10`, `Shift+Tab` solo se non collide con
   l'emulatore). All'apertura: `ignore_cursor_events(false)`, focus e sempre in
   primo piano. Alla chiusura (stessa combo o Esc): click-through di nuovo attivo
   e focus restituito all'emulatore con `SetForegroundWindow`. Non aprire nulla
   se nessun gioco è agganciato.
-- [ ] **Sostituzione della finestra principale** (M, P1)
+- [x] **Sostituzione della finestra principale** (M, P1, fatto)
   All'avvio del gioco la finestra `main` si nasconde e il pannello prende il suo
   posto; alla chiusura del gioco (`game-unloaded`) il pannello si nasconde e la
   main torna solo se era visibile prima (se l'app era in tray resta in tray).
   Con un gioco attivo, "Mostra RAbuddy" dalla tray apre il pannello, non la
   main.
-- [ ] **Apertura automatica configurabile** (S, P1)
+- [x] **Apertura automatica configurabile** (S, P1, fatto)
   All'avvio del gioco il pannello si apre da solo e prende focus: il gioco può
   mettersi in pausa, quindi è una preferenza attivabile/disattivabile. Se è
   disattivata resta solo la combo.
-- [ ] **Guardie sull'apertura automatica** (S, P1)
+- [x] **Guardie sull'apertura automatica** (S, P1, fatto)
   Non aprire il pannello (e non nascondere la main) se il gioco è in fullscreen
   esclusivo o se la finestra dell'emulatore non è in primo piano: meglio un
   avviso "passa a borderless" che una schermata vuota.

@@ -33,6 +33,36 @@ describe("useOverlayNotice", () => {
 
     const [item] = useStore.getState().queue;
     expect(item.kind).toBe("notice");
-    expect(item.data).toEqual({ hotkey: "F10" });
+    expect(item.data).toEqual({
+      title: "RAbuddy è passato in overlay",
+      text: "Premi F10 per aprire il pannello",
+    });
+  });
+
+  it("mostra la combo personalizzata in forma leggibile", () => {
+    renderHook(() => useOverlayNotice());
+
+    act(() => {
+      listeners.get("overlay-mode")?.({ payload: "Ctrl+Shift+KeyP" });
+    });
+
+    expect(useStore.getState().queue[0].data).toMatchObject({
+      text: "Premi Ctrl+Shift+P per aprire il pannello",
+    });
+  });
+
+  it("invita a passare a finestra senza bordi se il pannello è bloccato", () => {
+    renderHook(() => useOverlayNotice());
+
+    act(() => {
+      listeners.get("panel-blocked")?.({ payload: "fullscreen" });
+    });
+
+    const [item] = useStore.getState().queue;
+    expect(item.kind).toBe("notice");
+    expect(item.data).toEqual({
+      title: "Pannello non disponibile",
+      text: "Passa il gioco a finestra senza bordi",
+    });
   });
 });

@@ -2,20 +2,47 @@
 //! prende il focus e lo restituisce al gioco quando si chiude.
 
 use crate::logging::log_line;
-use crate::state::{ActiveGame, AppState};
-use crate::win32::{find_target_window, focus_window, get_client_rect_for_target};
+use crate::state::{ActiveGame, AppState, PANEL_AUTO_OPEN_KEY, PANEL_SHORTCUT_KEY, PANEL_STORE};
+use crate::win32::{
+    find_target_window, focus_window, get_client_rect_for_target, is_exclusive_fullscreen,
+    is_target_foreground,
+};
+use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_store::StoreExt;
 
 /// Label della finestra pannello.
 pub(crate) const PANEL_WINDOW: &str = "panel";
 /// Combo di default per aprire e chiudere il pannello.
-pub(crate) const PANEL_SHORTCUT: &str = "F10";
+pub(crate) const DEFAULT_PANEL_SHORTCUT: &str = "F10";
 /// Evento verso il frontend del pannello quando si apre o si chiude.
 const PANEL_VISIBILITY_EVENT: &str = "panel-visibility";
 /// Evento verso l'overlay quando la finestra principale cede il posto al
 /// pannello: il payload è la combo da mostrare nell'avviso.
 const OVERLAY_MODE_EVENT: &str = "overlay-mode";
+/// Evento verso l'overlay quando il pannello non può aprirsi: il payload è il
+/// motivo (`fullscreen`).
+const PANEL_BLOCKED_EVENT: &str = "panel-blocked";
+
+/// Perché il pannello non può aprirsi sopra il gioco.
+#[derive(Debug, PartialEq)]
+enum Block {
+    /// L'emulatore non è in primo piano: meglio non coprire altre app.
+    NotForeground,
+    /// Schermo intero esclusivo: il pannello non sarebbe visibile.
+    ExclusiveFullscreen,
+}
+
+fn block_reason(emulator_foreground: bool, exclusive_fullscreen: bool) -> Option<Block> {
+    if !emulator_foreground {
+        Some(Block::NotForeground)
+    } else if exclusive_fullscreen {
+        Some(Block::ExclusiveFullscreen)
+    } else {
+        None
+    }
+}
 
 /// Cosa fare quando si preme la combo.
 #[derive(Debug, PartialEq)]
@@ -49,10 +76,12 @@ fn main_action(
     now_active: bool,
     main_visible: bool,
     hidden_by_game: bool,
+    can_open_panel: bool,
 ) -> MainAction {
     match (was_active, now_active) {
-        // Parte un gioco: la main cede il posto al pannello, se era visibile.
-        (false, true) if main_visible => MainAction::Hide,
+        // Parte un gioco: la main cede il posto al pannello, se era visibile e
+        // se il pannello può davvero aprirsi (altrimenti resterebbe il vuoto).
+        (false, true) if main_visible && can_open_panel => MainAction::Hide,
         // Il gioco finisce: torna solo se l'avevamo nascosta noi.
         (true, false) if hidden_by_game => MainAction::Restore,
         _ => MainAction::Keep,
@@ -71,20 +100,121 @@ pub(crate) fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
+/// Controlla che la combo sia usabile come scorciatoia globale. Un tasto da
+/// solo (una lettera, Esc, Invio) intercetterebbe quel tasto in tutto Windows:
+/// senza modificatori sono ammessi solo i tasti funzione.
+fn validate_shortcut(text: &str) -> Result<Shortcut, String> {
+    let shortcut = text
+        .trim()
+        .parse::<Shortcut>()
+        .map_err(|_| format!("Combinazione non riconosciuta: {}", text))?;
+    let key = format!("{:?}", shortcut.key);
+    let is_function_key = key
+        .strip_prefix('F')
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    if shortcut.mods.is_empty() && !is_function_key {
+        return Err("Serve almeno un modificatore (Ctrl, Alt, Maiusc) oppure un tasto F.".into());
+    }
+    Ok(shortcut)
+}
+
+/// Registra la combo salvata. Se un'altra app l'ha già presa, l'app parte lo
+/// stesso: la combo si cambia dalle Impostazioni.
 pub(crate) fn register_shortcut(app: &AppHandle) {
-    match PANEL_SHORTCUT.parse::<Shortcut>() {
+    let text = app
+        .state::<AppState>()
+        .panel_shortcut
+        .lock()
+        .unwrap()
+        .clone();
+    match validate_shortcut(&text) {
         Ok(shortcut) => {
             if let Err(e) = app.global_shortcut().register(shortcut) {
-                // Combo già presa da un'altra app: l'app funziona lo stesso.
-                log_line!(
-                    "Combo del pannello ({}) non registrata: {}",
-                    PANEL_SHORTCUT,
-                    e
-                );
+                log_line!("Combo del pannello ({}) non registrata: {}", text, e);
             }
         }
         Err(e) => log_line!("Combo del pannello non valida: {}", e),
     }
+}
+
+/// Combo corrente, come testo (es. `F10` o `Ctrl+Shift+KeyP`).
+pub(crate) fn current_shortcut(app: &AppHandle) -> String {
+    app.state::<AppState>()
+        .panel_shortcut
+        .lock()
+        .unwrap()
+        .clone()
+}
+
+/// Cambia la combo: la nuova va registrata prima di lasciare la vecchia, così
+/// se è già occupata da un'altra app resta quella di prima e l'errore torna
+/// alla UI. Solo a registrazione riuscita viene salvata.
+pub(crate) fn set_shortcut(app: &AppHandle, text: &str) -> Result<String, String> {
+    let new = validate_shortcut(text)?;
+    let new_text = text.trim().to_string();
+    let old_text = current_shortcut(app);
+    let old = validate_shortcut(&old_text).ok();
+
+    if old.as_ref() == Some(&new) {
+        return Ok(new_text);
+    }
+
+    let shortcuts = app.global_shortcut();
+    shortcuts
+        .register(new)
+        .map_err(|_| "Combinazione già in uso da un'altra applicazione.".to_string())?;
+
+    let saved = app
+        .store(PANEL_STORE)
+        .map_err(|e| e.to_string())
+        .and_then(|store| {
+            store.set(PANEL_SHORTCUT_KEY, serde_json::json!(new_text));
+            store.save().map_err(|e| e.to_string())
+        });
+    if let Err(e) = saved {
+        // Salvataggio fallito: si torna alla combo precedente.
+        let _ = shortcuts.unregister(new);
+        return Err(e);
+    }
+
+    if let Some(old) = old {
+        let _ = shortcuts.unregister(old);
+    }
+    *app.state::<AppState>().panel_shortcut.lock().unwrap() = new_text.clone();
+    Ok(new_text)
+}
+
+/// Legge le preferenze salvate: apertura automatica (default: spenta) e combo
+/// (default `F10`, anche se quella salvata non è più valida).
+pub(crate) fn load_preferences(app: &AppHandle) {
+    let store = app.store(PANEL_STORE).ok();
+    let enabled = store
+        .as_ref()
+        .and_then(|store| store.get(PANEL_AUTO_OPEN_KEY))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    let shortcut = store
+        .as_ref()
+        .and_then(|store| store.get(PANEL_SHORTCUT_KEY))
+        .and_then(|value| value.as_str().map(String::from))
+        .filter(|text| validate_shortcut(text).is_ok())
+        .unwrap_or_else(|| DEFAULT_PANEL_SHORTCUT.to_string());
+
+    let state = app.state::<AppState>();
+    state.panel_auto_open.store(enabled, Ordering::Relaxed);
+    *state.panel_shortcut.lock().unwrap() = shortcut;
+}
+
+/// Salva la preferenza: se il salvataggio fallisce l'errore torna alla UI e il
+/// valore in memoria non cambia, così interfaccia e backend restano allineati.
+pub(crate) fn set_auto_open(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let store = app.store(PANEL_STORE).map_err(|e| e.to_string())?;
+    store.set(PANEL_AUTO_OPEN_KEY, serde_json::json!(enabled));
+    store.save().map_err(|e| e.to_string())?;
+    app.state::<AppState>()
+        .panel_auto_open
+        .store(enabled, Ordering::Relaxed);
+    Ok(())
 }
 
 /// Aggiorna il gioco agganciato. Se il gioco finisce con il pannello aperto,
@@ -100,13 +230,39 @@ pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
         .is_some_and(|window| window.is_visible().unwrap_or(false));
     let hidden_by_game = *state.main_hidden_by_game.lock().unwrap();
 
-    match main_action(was_active, now_active, main_visible, hidden_by_game) {
+    // Le guardie contano solo all'avvio del gioco.
+    let starting = !was_active && now_active;
+    let block = if starting {
+        let target = state
+            .active_game
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|g| g.target.clone());
+        target.and_then(|t| block_reason(is_target_foreground(&t), is_exclusive_fullscreen()))
+    } else {
+        None
+    };
+    if block == Some(Block::ExclusiveFullscreen) {
+        // Niente schermata vuota: spiega cosa fare invece di aprire a vuoto.
+        let _ = app.emit(PANEL_BLOCKED_EVENT, "fullscreen");
+    }
+
+    let action = main_action(
+        was_active,
+        now_active,
+        main_visible,
+        hidden_by_game,
+        block.is_none(),
+    );
+
+    match action {
         MainAction::Hide => {
             if let Some(window) = &main {
                 let _ = window.hide();
                 *state.main_hidden_by_game.lock().unwrap() = true;
                 // Avvisa l'utente (toast nell'overlay) di dove è finita la finestra.
-                let _ = app.emit(OVERLAY_MODE_EVENT, PANEL_SHORTCUT);
+                let _ = app.emit(OVERLAY_MODE_EVENT, current_shortcut(app));
             }
         }
         MainAction::Restore => {
@@ -116,6 +272,11 @@ pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
             *state.main_hidden_by_game.lock().unwrap() = false;
         }
         MainAction::Keep => {}
+    }
+
+    // Apertura automatica: solo se l'utente la vuole e le guardie lo permettono.
+    if starting && block.is_none() && state.panel_auto_open.load(Ordering::Relaxed) {
+        open(app);
     }
 
     if !now_active && is_open(app) {
@@ -161,7 +322,12 @@ pub(crate) fn toggle_panel(app: &AppHandle) {
         .is_some();
     match toggle_action(is_open(app), game_active) {
         ToggleAction::Open => {
-            open(app);
+            // Anche a mano: sopra uno schermo intero esclusivo non si vedrebbe.
+            if is_exclusive_fullscreen() {
+                let _ = app.emit(PANEL_BLOCKED_EVENT, "fullscreen");
+            } else {
+                open(app);
+            }
         }
         ToggleAction::Close => close(app, true),
         ToggleAction::Ignore => {}
@@ -229,6 +395,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn accetta_tasti_funzione_e_combo_con_modificatori() {
+        assert!(validate_shortcut("F10").is_ok());
+        assert!(validate_shortcut("Ctrl+Shift+KeyP").is_ok());
+        assert!(validate_shortcut("Alt+Digit1").is_ok());
+    }
+
+    #[test]
+    fn rifiuta_tasti_da_soli_e_testo_non_valido() {
+        // Intercetterebbero il tasto in tutto Windows.
+        assert!(validate_shortcut("KeyA").is_err());
+        assert!(validate_shortcut("Escape").is_err());
+        assert!(validate_shortcut("Space").is_err());
+        assert!(validate_shortcut("").is_err());
+        assert!(validate_shortcut("Ctrl+").is_err());
+        assert!(validate_shortcut("non una combo").is_err());
+    }
+
+    #[test]
     fn senza_gioco_la_combo_non_apre_nulla() {
         assert_eq!(toggle_action(false, false), ToggleAction::Ignore);
     }
@@ -240,24 +424,53 @@ mod tests {
 
     #[test]
     fn all_avvio_del_gioco_la_main_visibile_si_nasconde() {
-        assert_eq!(main_action(false, true, true, false), MainAction::Hide);
+        assert_eq!(
+            main_action(false, true, true, false, true),
+            MainAction::Hide
+        );
     }
 
     #[test]
     fn se_l_app_era_in_tray_la_main_non_si_tocca() {
-        assert_eq!(main_action(false, true, false, false), MainAction::Keep);
+        assert_eq!(
+            main_action(false, true, false, false, true),
+            MainAction::Keep
+        );
         // E a fine gioco non compare dal nulla.
-        assert_eq!(main_action(true, false, false, false), MainAction::Keep);
+        assert_eq!(
+            main_action(true, false, false, false, true),
+            MainAction::Keep
+        );
     }
 
     #[test]
     fn a_fine_gioco_la_main_torna_solo_se_l_abbiamo_nascosta() {
-        assert_eq!(main_action(true, false, false, true), MainAction::Restore);
+        assert_eq!(
+            main_action(true, false, false, true, true),
+            MainAction::Restore
+        );
     }
 
     #[test]
     fn il_cambio_di_gioco_non_sfarfalla() {
-        assert_eq!(main_action(true, true, false, true), MainAction::Keep);
+        assert_eq!(main_action(true, true, false, true, true), MainAction::Keep);
+    }
+
+    #[test]
+    fn se_il_pannello_non_puo_aprirsi_la_main_resta() {
+        assert_eq!(
+            main_action(false, true, true, false, false),
+            MainAction::Keep
+        );
+    }
+
+    #[test]
+    fn le_guardie_bloccano_fuori_fuoco_e_schermo_intero() {
+        assert_eq!(block_reason(true, false), None);
+        assert_eq!(block_reason(false, false), Some(Block::NotForeground));
+        assert_eq!(block_reason(true, true), Some(Block::ExclusiveFullscreen));
+        // Fuori fuoco prevale: niente avviso se l'utente sta già altrove.
+        assert_eq!(block_reason(false, true), Some(Block::NotForeground));
     }
 
     #[test]

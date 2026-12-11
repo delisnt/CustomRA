@@ -1,5 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invokeMock, listeners } = vi.hoisted(() => ({
   invokeMock: vi.fn(),
@@ -17,6 +23,12 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import Panel from "./Panel";
+
+beforeEach(() => {
+  invokeMock.mockImplementation((cmd: string) =>
+    Promise.resolve(cmd === "get_panel_shortcut" ? "F10" : undefined),
+  );
+});
 
 afterEach(() => {
   cleanup();
@@ -55,6 +67,19 @@ describe("Panel", () => {
     expect(screen.getByText("Nessun gioco in corso")).toBeInTheDocument();
   });
 
+  it("mostra la combo configurata nel suggerimento", async () => {
+    invokeMock.mockImplementation((cmd: string) =>
+      Promise.resolve(
+        cmd === "get_panel_shortcut" ? "Ctrl+Shift+KeyP" : undefined,
+      ),
+    );
+    render(<Panel />);
+
+    expect(
+      await screen.findByText("Premi Esc o Ctrl+Shift+P per tornare al gioco."),
+    ).toBeInTheDocument();
+  });
+
   it("Esc chiude il pannello", () => {
     render(<Panel />);
     fireEvent.keyDown(window, { key: "Escape" });
@@ -65,7 +90,7 @@ describe("Panel", () => {
   it("il clic sul velo chiude, quello sulla card no", () => {
     render(<Panel />);
     fireEvent.click(screen.getByRole("dialog"));
-    expect(invokeMock).not.toHaveBeenCalled();
+    expect(invokeMock).not.toHaveBeenCalledWith("close_panel");
 
     fireEvent.click(screen.getByRole("dialog").parentElement!);
     expect(invokeMock).toHaveBeenCalledWith("close_panel");

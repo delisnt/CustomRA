@@ -1,7 +1,7 @@
 use crate::logging::log_line;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
@@ -15,6 +15,11 @@ pub(crate) const HISTORY_KEY: &str = "achievements";
 /// Le statistiche del profilo cambiano lentamente: le teniamo in memoria per
 /// due minuti, così tornare sulla Dashboard non ripete tre chiamate all'API.
 pub(crate) const STATS_CACHE_TTL: Duration = Duration::from_secs(120);
+
+/// File e chiave della preferenza di apertura automatica del pannello.
+pub(crate) const PANEL_STORE: &str = "panel.json";
+pub(crate) const PANEL_AUTO_OPEN_KEY: &str = "auto_open";
+pub(crate) const PANEL_SHORTCUT_KEY: &str = "shortcut";
 
 /// File in cui vivono le credenziali (API key cifrata + username).
 pub(crate) const CREDENTIALS_STORE: &str = "credentials.json";
@@ -167,6 +172,11 @@ pub struct ActiveGame {
 
 #[derive(Default)]
 pub struct AppState {
+    /// Preferenza: aprire il pannello da solo all'avvio del gioco. Di default
+    /// no, perché il gioco può andare in pausa.
+    pub panel_auto_open: AtomicBool,
+    /// Combo che apre e chiude il pannello, come testo (vedi `panel.rs`).
+    pub panel_shortcut: Mutex<String>,
     /// Gioco agganciato in questo momento (`None` se non ce n'è).
     pub active_game: Mutex<Option<ActiveGame>>,
     /// La finestra principale è stata nascosta perché è partito un gioco: alla

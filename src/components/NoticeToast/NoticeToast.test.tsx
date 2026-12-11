@@ -7,11 +7,12 @@ afterEach(cleanup);
 
 describe("NoticeToast", () => {
   it.each<ToastStyleKind>(["classic", "ra", "ps4", "ps5", "xbox360"])(
-    "avvisa del passaggio in overlay nello stile %s",
+    "mostra titolo e testo nello stile %s",
     (style) => {
       render(
         <NoticeToast
-          hotkey="F10"
+          title="RAbuddy è passato in overlay"
+          text="Premi F10 per aprire il pannello"
           settings={{ ...DEFAULT_TOAST_SETTINGS, style }}
           disableEntryAnimation
         />,
