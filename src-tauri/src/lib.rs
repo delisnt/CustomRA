@@ -16,8 +16,13 @@ use crate::state::{
     HISTORY_STORE, LEGACY_API_KEY, USERNAME_KEY,
 };
 use crate::watcher::spawn_watchers;
+use std::fs;
+use std::path::{Path, PathBuf};
 use tauri::Manager;
 use tauri_plugin_store::StoreExt;
+
+/// Identità usata prima del rename in RAbuddy: serve solo a migrare i dati.
+const VECCHIA_IDENTIFIER: &str = "com.danie.customRA";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -76,6 +81,10 @@ pub fn run() {
                 }
                 Err(e) => eprintln!("Cartella log non disponibile: {}", e),
             }
+
+            // Rename dell'app: la prima volta si porta dietro i dati della
+            // vecchia identità, altrimenti credenziali ed emulatori sparirebbero.
+            migra_dati_vecchi(app);
 
             // Storico achievement persistente: se il file non si legge si
             // riparte da uno storico vuoto.
@@ -157,4 +166,62 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// Copia una volta sola i dati della vecchia identità nella nuova. Le
+/// credenziali DPAPI restano leggibili perché sono legate all'utente Windows,
+/// non al nome dell'app.
+fn migra_dati_vecchi(app: &tauri::App) {
+    let Ok(nuova) = app.path().app_data_dir() else {
+        return;
+    };
+    // Se la nuova cartella ha già dei dati veri, non c'è niente da migrare:
+    // evita di sovrascrivere impostazioni cambiate dopo il rename.
+    let gia_configurata = ["credentials.json", "settings.json", "emulators.json"]
+        .iter()
+        .any(|file| nuova.join(file).exists());
+    if gia_configurata {
+        return;
+    }
+
+    let Some(vecchia) = cartella_identita("APPDATA", VECCHIA_IDENTIFIER) else {
+        return;
+    };
+    if !vecchia.is_dir() {
+        return;
+    }
+
+    match copia_cartella(&vecchia, &nuova) {
+        Ok(_) => log_line!("Dati migrati da {}", vecchia.display()),
+        Err(e) => log_line!("Migrazione dei dati non riuscita: {}", e),
+    }
+
+    // Anche i log vecchi, se li hai: comodi per confrontare prima e dopo.
+    if let (Some(vecchia_log), Ok(nuova_log)) = (
+        cartella_identita("LOCALAPPDATA", VECCHIA_IDENTIFIER).map(|p| p.join("logs")),
+        app.path().app_log_dir(),
+    ) {
+        if vecchia_log.is_dir() && !nuova_log.exists() {
+            let _ = copia_cartella(&vecchia_log, &nuova_log);
+        }
+    }
+}
+
+fn cartella_identita(var: &str, identifier: &str) -> Option<PathBuf> {
+    std::env::var_os(var).map(|base| PathBuf::from(base).join(identifier))
+}
+
+fn copia_cartella(da: &Path, a: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(a)?;
+    for entry in fs::read_dir(da)? {
+        let entry = entry?;
+        let origine = entry.path();
+        let destinazione = a.join(entry.file_name());
+        if origine.is_dir() {
+            copia_cartella(&origine, &destinazione)?;
+        } else {
+            fs::copy(&origine, &destinazione)?;
+        }
+    }
+    Ok(())
 }

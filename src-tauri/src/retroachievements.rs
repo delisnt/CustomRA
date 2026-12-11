@@ -101,7 +101,7 @@ fn http_client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
-            .user_agent(concat!("customRA/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("RAbuddy/", env!("CARGO_PKG_VERSION")))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new())
     })

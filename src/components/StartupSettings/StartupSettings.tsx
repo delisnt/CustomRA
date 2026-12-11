@@ -30,7 +30,7 @@ function StartupSettings() {
       <label className="flex items-center justify-between gap-4">
         <span className="flex flex-col gap-1">
           <span className="text-sm font-medium">
-            Avvia customRA con Windows
+            Avvia RAbuddy con Windows
           </span>
           <span className="text-xs leading-relaxed text-fg-muted">
             L'app parte ridotta nella tray e continua a seguire i log.

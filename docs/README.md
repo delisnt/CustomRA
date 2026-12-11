@@ -1,4 +1,4 @@
-# Documentazione customRA
+# Documentazione RAbuddy
 
 **Custom Retro Achievements** è un overlay desktop per
 [RetroAchievements](https://retroachievements.org/): legge il log

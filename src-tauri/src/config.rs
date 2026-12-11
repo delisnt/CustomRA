@@ -215,7 +215,7 @@ mod tests {
 
     #[test]
     fn first_existing_log_trova_solo_file_esistenti() {
-        let path = std::env::temp_dir().join(format!("customra_detect_{}.log", std::process::id()));
+        let path = std::env::temp_dir().join(format!("rabuddy_detect_{}.log", std::process::id()));
         std::fs::write(&path, b"x").unwrap();
         let existing = path.to_string_lossy().to_string();
         let missing = format!("{}.missing", existing);

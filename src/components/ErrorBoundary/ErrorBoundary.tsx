@@ -30,7 +30,7 @@ class ErrorBoundary extends Component<Props, State> {
               Qualcosa è andato storto
             </h1>
             <p className="text-sm leading-relaxed text-fg-muted">
-              Riavvia customRA. Se il problema continua, apri la cartella dei
+              Riavvia RAbuddy. Se il problema continua, apri la cartella dei
               log da Impostazioni → Diagnostica.
             </p>
             <button

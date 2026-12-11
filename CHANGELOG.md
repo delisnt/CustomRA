@@ -1,6 +1,6 @@
 # Changelog
 
-Tutte le modifiche rilevanti a customRA. Il formato segue
+Tutte le modifiche rilevanti a RAbuddy. Il formato segue
 [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento
 segue [SemVer](https://semver.org/lang/it/).
 
@@ -25,6 +25,9 @@ segue [SemVer](https://semver.org/lang/it/).
 
 ### Modificato
 
+- L'app si chiama **RAbuddy** (era customRA): nuovo `identifier`
+  `com.danie.rabuddy` e nuova cartella dati. Al primo avvio i file della vecchia
+  identità vengono copiati automaticamente, credenziali comprese.
 - Impostazioni dei toast con slider al posto dei campi numerici e anteprima
   sticky con tab Achievement/Stato gioco aggiornata in tempo reale.
 - Interfaccia allineata al tema scuro di RetroAchievements: superfici

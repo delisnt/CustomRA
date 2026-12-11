@@ -38,7 +38,7 @@ L'app è a **istanza singola**: `tauri-plugin-single-instance` è registrato com
 primo plugin, quindi una seconda apertura non crea altri watcher/overlay, ma
 riporta in primo piano la finestra `main` e termina.
 
-L'icona nella **tray** offre "Mostra customRA" e "Esci". Chiudere la finestra
+L'icona nella **tray** offre "Mostra RAbuddy" e "Esci". Chiudere la finestra
 principale la nasconde soltanto: l'app resta in background a seguire i log.
 L'avvio con Windows si attiva da **Impostazioni → Avvio**
 (`tauri-plugin-autostart`).
@@ -134,7 +134,7 @@ Dettagli di parsing, API e cifratura in [backend.md](backend.md).
 ## Dove vivono i dati
 
 Nella cartella dati dell'app gestita da Tauri
-(su Windows tipicamente `%APPDATA%\com.danie.customRA\`):
+(su Windows tipicamente `%APPDATA%\com.danie.rabuddy\`):
 
 | File | Scritto da | Contenuto |
 |---|---|---|
@@ -143,7 +143,7 @@ Nella cartella dati dell'app gestita da Tauri
 | `settings.json` | frontend | `toastSettings` (stile, posizione, dimensioni...) |
 | `ui.json` | frontend | tema dell'interfaccia (`dark`, `black`, `light`) |
 | `history.json` | backend | ultimi 20 achievement sbloccati, così la Dashboard li mostra anche dopo un riavvio |
-| `logs\customra.log` | backend | log diagnostico; su Windows sta in `%LOCALAPPDATA%\com.danie.customRA\logs\` e viene ruotato in `.1` oltre 5 MB |
+| `logs\rabuddy.log` | backend | log diagnostico; su Windows sta in `%LOCALAPPDATA%\com.danie.rabuddy\logs\` e viene ruotato in `.1` oltre 5 MB |
 
 Inoltre il backend tiene in memoria (`AppState`) l'ultimo stato dei watcher e
 una cache di due minuti delle statistiche del profilo RetroAchievements.

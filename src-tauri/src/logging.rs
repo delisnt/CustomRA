@@ -9,8 +9,8 @@ use winapi::um::minwinbase::SYSTEMTIME;
 use winapi::um::sysinfoapi::GetLocalTime;
 
 /// Nome del file di log nella cartella log dell'app.
-pub(crate) const LOG_FILE_NAME: &str = "customra.log";
-/// Oltre questa dimensione il file viene ruotato in `customra.log.1`.
+pub(crate) const LOG_FILE_NAME: &str = "rabuddy.log";
+/// Oltre questa dimensione il file viene ruotato in `rabuddy.log.1`.
 const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 
 static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn ruota_il_file_oltre_il_limite() {
-        let dir = std::env::temp_dir().join(format!("customra_log_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rabuddy_log_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join(LOG_FILE_NAME);
