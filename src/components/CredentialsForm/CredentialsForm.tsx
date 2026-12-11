@@ -166,11 +166,11 @@ function CredentialsForm() {
           role="status"
           aria-live="polite"
           className={`flex items-center gap-2 text-sm ${
-            messageOk ? "text-live" : "text-danger"
+            messageOk ? "text-bar" : "text-danger"
           }`}
         >
           <span
-            className={`status-dot ${messageOk ? "bg-live" : "bg-danger"}`}
+            className={`status-dot ${messageOk ? "bg-bar" : "bg-danger"}`}
           />
           {message}
         </p>

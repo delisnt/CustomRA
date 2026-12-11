@@ -54,6 +54,21 @@ describe("AchievementToast", () => {
     expect(container.querySelectorAll("img")).toHaveLength(2);
   });
 
+  it("mostra lo stile RetroAchievements con etichetta e trofeo", () => {
+    const { container } = render(
+      <AchievementToast
+        {...achievement}
+        settings={settings("ra")}
+        disableEntryAnimation
+      />,
+    );
+
+    expect(screen.getByText("Achievement sbloccato")).toBeInTheDocument();
+    expect(screen.getByText("10")).toBeInTheDocument();
+    // Badge e trofeo, come nel layout classico.
+    expect(container.querySelectorAll("img")).toHaveLength(2);
+  });
+
   it("mostra i punti come G nello stile Xbox 360, senza trofeo", () => {
     const { container } = render(
       <AchievementToast

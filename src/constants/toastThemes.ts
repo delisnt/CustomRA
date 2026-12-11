@@ -24,6 +24,11 @@ export const TOAST_STYLE_COLORS: Record<ToastStyleKind, ToastThemeColors> = {
     textColor: "#ffffff",
     accentColor: "#ffffff",
   },
+  ra: {
+    backgroundColor: "#232323",
+    textColor: "#2c97fa",
+    accentColor: "#cc9900",
+  },
   ps4: {
     backgroundColor: "#0a1624",
     textColor: "#ffffff",
@@ -99,6 +104,29 @@ export const ACHIEVEMENT_THEMES: Record<ToastStyleKind, AchievementTheme> = {
     trophyPlacement: "meta",
     pointsClass: "text-[var(--toast-accent)] text-[0.78em] font-semibold",
   },
+  ra: {
+    content:
+      "flex items-center w-full h-full overflow-hidden rounded-[3px] border border-[var(--toast-accent)] text-[var(--toast-text)] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.9)]",
+    background: "var(--toast-bg)",
+    badgeWrapper:
+      "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[2px] border-2 border-[var(--toast-accent)] object-cover",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 pl-[0.65em] pr-[var(--toast-pad)] py-[0.3em]",
+    label: "Achievement sbloccato",
+    labelClass:
+      "text-[0.66em] text-[var(--toast-accent)] leading-none mb-[0.3em]",
+    titleClass: "text-[1em] leading-tight truncate",
+    metaClass: "flex items-center gap-[0.4em] mt-[0.3em] min-w-0",
+    descriptionClass:
+      "text-[0.76em] opacity-70 leading-none truncate min-w-0 flex-1",
+    pointsWrapperClass:
+      "flex items-center gap-[0.3em] shrink-0 tabular-nums",
+    pointsMode: "trophy+points",
+    trophyPlacement: "meta",
+    pointsClass: "text-[var(--toast-accent)] text-[0.78em] font-bold",
+  },
   ps4: {
     content:
       "flex items-center w-full h-full overflow-hidden rounded-[3px] border-l-[3px] border-[var(--toast-accent)] text-[var(--toast-text)] ring-1 ring-inset ring-white/10 shadow-[0_14px_32px_-14px_rgba(0,0,0,0.9)]",
@@ -169,6 +197,9 @@ export const ACHIEVEMENT_THEMES: Record<ToastStyleKind, AchievementTheme> = {
 const HARDCORE_BADGE =
   "text-[0.56em] uppercase tracking-[0.08em] bg-[#d32f2f] text-white rounded-[2px] px-[0.4em] py-[0.15em] font-bold leading-none";
 
+const RA_HARDCORE_BADGE =
+  "text-[0.56em] uppercase tracking-[0.08em] border border-[var(--toast-accent)] text-[var(--toast-accent)] rounded-[2px] px-[0.4em] py-[0.15em] font-bold leading-none";
+
 export type GameStatusTheme = {
   content: string;
   /** Sfondo CSS dello stile: tinta unita o sfumatura derivata da --toast-bg. */
@@ -206,6 +237,27 @@ export const GAME_STATUS_THEMES: Record<ToastStyleKind, GameStatusTheme> = {
       completed
         ? `Tutti gli obiettivi sbloccati (${unlocked}/${total})`
         : `${unlocked}/${total} obiettivi sbloccati`,
+  },
+  ra: {
+    content:
+      "flex items-center w-full h-full overflow-hidden rounded-[3px] border border-[var(--toast-accent)] text-[var(--toast-text)] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.9)]",
+    background: "var(--toast-bg)",
+    badgeWrapper:
+      "flex items-center justify-center shrink-0 pl-[var(--toast-pad)]",
+    badge:
+      "w-[var(--toast-badge)] h-[var(--toast-badge)] rounded-[2px] border-2 border-[var(--toast-accent)] object-cover",
+    body:
+      "flex flex-col justify-center min-w-0 flex-1 pl-[0.65em] pr-[var(--toast-pad)] py-[0.3em]",
+    label: (completed) => (completed ? "Gioco completato" : "Progresso gioco"),
+    labelClass: "text-[0.66em] text-[var(--toast-accent)] leading-none",
+    hardcoreClass: RA_HARDCORE_BADGE,
+    titleClass: "text-[1em] leading-tight truncate",
+    subtitleClass: "text-[0.76em] opacity-70 leading-none truncate",
+    title: (gameTitle) => gameTitle,
+    subtitle: (unlocked, total, completed) =>
+      completed
+        ? "Tutti gli obiettivi sbloccati"
+        : `${unlocked}/${total} obiettivi`,
   },
   ps4: {
     content:

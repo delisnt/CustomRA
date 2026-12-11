@@ -20,50 +20,70 @@ function ColorField({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="flex items-center justify-between gap-3 rounded-md border border-ink-600 bg-ink-950/50 px-3 py-2">
+    <label className="flex min-w-0 flex-col gap-1.5 rounded border border-ink-600 bg-ink-950 px-3 py-2">
       <span className="text-[13px] text-fg-muted">{label}</span>
-      <span className="flex items-center gap-2">
-        <span className="font-mono text-[11px] text-fg-muted">{value}</span>
+      <span className="flex min-w-0 items-center justify-between gap-2">
+        <span className="truncate font-mono text-[11px] text-fg-muted">
+          {value}
+        </span>
         <input
           type="color"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-10 cursor-pointer rounded border border-ink-600 bg-ink-950 p-0.5 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded [&::-webkit-color-swatch]:border-0"
+          className="h-7 w-9 shrink-0 cursor-pointer rounded border border-ink-600 bg-ink-950 p-0.5 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded [&::-webkit-color-swatch]:border-0"
         />
       </span>
     </label>
   );
 }
 
-function NumberField({
+function RangeField({
   label,
   value,
   min,
   max,
-  unit,
+  step = 1,
+  display,
+  minLabel,
+  maxLabel,
   onChange,
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
-  unit?: string;
+  step?: number;
+  display: string;
+  minLabel: string;
+  maxLabel: string;
   onChange: (value: number) => void;
 }) {
+  const percent = Math.min(
+    100,
+    Math.max(0, ((value - min) / (max - min)) * 100),
+  );
+
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="label">{label}</span>
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="label">{label}</span>
+        <span className="font-mono text-[11px] text-gold">{display}</span>
+      </span>
       <input
-        type="number"
+        type="range"
         min={min}
         max={max}
+        step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="field font-mono"
+        className="slider"
+        style={{
+          background: `linear-gradient(to right, rgb(var(--gold)) ${percent}%, rgb(var(--ink-800)) ${percent}%)`,
+        }}
       />
-      <span className="font-mono text-[11px] text-fg-faint">
-        {min}–{max}
-        {unit ? ` ${unit}` : ""}
+      <span className="flex justify-between font-mono text-[10px] text-fg-faint">
+        <span>{minLabel}</span>
+        <span>{maxLabel}</span>
       </span>
     </label>
   );
@@ -125,7 +145,9 @@ function ToastSettingsForm() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-      <ToastPreview settings={settings} />
+      <div className="sticky top-0 z-10 -mx-4 -mt-1 border-b border-ink-700/70 bg-ink-850 px-4 pb-3 pt-1 md:-mx-5 md:px-5">
+        <ToastPreview settings={settings} />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 sm:col-span-2">
@@ -156,6 +178,7 @@ function ToastSettingsForm() {
             className="field"
           >
             <option value="classic">Classico</option>
+            <option value="ra">RetroAchievements</option>
             <option value="ps4">PlayStation 4</option>
             <option value="ps5">PlayStation 5</option>
             <option value="xbox360">Xbox 360</option>
@@ -165,7 +188,7 @@ function ToastSettingsForm() {
 
       <div className="flex flex-col gap-3 border-t border-ink-700/70 pt-5">
         <div>
-          <h3 className="font-display text-sm font-semibold">Colori</h3>
+          <h3 className="font-display text-sm font-normal text-accent">Colori</h3>
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">
             L'accento colora la barra laterale, l'etichetta o i punti secondo
             lo stile.
@@ -200,7 +223,7 @@ function ToastSettingsForm() {
       </div>
 
       <div className="flex flex-col gap-3 border-t border-ink-700/70 pt-5">
-        <h3 className="font-display text-sm font-semibold">
+        <h3 className="font-display text-sm font-normal text-accent">
           Posizione e dimensioni
         </h3>
 
@@ -225,57 +248,76 @@ function ToastSettingsForm() {
             </select>
           </label>
 
-          <NumberField
+          <RangeField
             label="Durata"
             value={settings.durationMs}
             min={TOAST_LIMITS.durationMs.min}
             max={TOAST_LIMITS.durationMs.max}
-            unit="ms"
+            step={250}
+            display={`${(settings.durationMs / 1000)
+              .toFixed(2)
+              .replace(".", ",")} s`}
+            minLabel="1 s"
+            maxLabel="10 s"
             onChange={(value) => update("durationMs", value)}
           />
 
-          <NumberField
+          <RangeField
             label="Dimensione font"
             value={settings.fontSize}
             min={TOAST_LIMITS.fontSize.min}
             max={TOAST_LIMITS.fontSize.max}
-            unit="px"
+            display={`${settings.fontSize} px`}
+            minLabel="10 px"
+            maxLabel="32 px"
             onChange={(value) => update("fontSize", value)}
           />
 
-          <NumberField
+          <RangeField
             label="Larghezza toast"
             value={settings.width}
             min={TOAST_LIMITS.width.min}
             max={TOAST_LIMITS.width.max}
-            unit="px"
+            step={2}
+            display={`${settings.width} px`}
+            minLabel="200 px"
+            maxLabel="600 px"
             onChange={(value) => update("width", value)}
           />
 
-          <NumberField
+          <RangeField
             label="Altezza toast"
             value={settings.height}
             min={TOAST_LIMITS.height.min}
             max={TOAST_LIMITS.height.max}
-            unit="px"
+            step={2}
+            display={`${settings.height} px`}
+            minLabel="40 px"
+            maxLabel="160 px"
             onChange={(value) => update("height", value)}
           />
 
-          <NumberField
+          <RangeField
             label="Offset orizzontale"
             value={settings.offsetX}
             min={TOAST_LIMITS.offsetX.min}
             max={TOAST_LIMITS.offsetX.max}
-            unit="px"
+            step={2}
+            display={`${settings.offsetX} px`}
+            minLabel="0 px"
+            maxLabel="200 px"
             onChange={(value) => update("offsetX", value)}
           />
 
-          <NumberField
+          <RangeField
             label="Offset verticale"
             value={settings.offsetY}
             min={TOAST_LIMITS.offsetY.min}
             max={TOAST_LIMITS.offsetY.max}
-            unit="px"
+            step={2}
+            display={`${settings.offsetY} px`}
+            minLabel="0 px"
+            maxLabel="200 px"
             onChange={(value) => update("offsetY", value)}
           />
         </div>

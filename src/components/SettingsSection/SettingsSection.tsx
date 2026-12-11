@@ -14,7 +14,7 @@ function SettingsSection({
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="font-display text-base font-semibold tracking-tight text-fg">
+        <h2 className="border-b border-accent/80 pb-1 font-display text-base font-normal text-accent">
           {title}
         </h2>
         {description && (

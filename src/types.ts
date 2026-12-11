@@ -5,6 +5,31 @@ export type Achievement = {
   type: string;
   points: number;
   badge?: string;
+  /** Gioco di provenienza; assente nello storico salvato prima. */
+  game_title?: string;
+};
+
+/** Un gioco completato al 100% nel profilo RetroAchievements. */
+export type Completion = {
+  title: string;
+  icon: string;
+  console_name: string;
+  awarded_at: string;
+};
+
+/** Statistiche del profilo mostrate dalla Dashboard. */
+export type UserStats = {
+  username: string;
+  avatar: string;
+  fetched_at: number;
+  total_points: number;
+  true_points: number;
+  rank: number | null;
+  total_ranked: number | null;
+  games_played: number;
+  games_completed: number;
+  games_beaten: number;
+  recent_completions: Completion[];
 };
 
 export type GameStatus = {
@@ -122,7 +147,12 @@ export type ToastPosition =
   | "bottom"
   | "left"
   | "right";
-export type ToastStyleKind = "classic" | "ps4" | "ps5" | "xbox360";
+export type ToastStyleKind =
+  | "classic"
+  | "ra"
+  | "ps4"
+  | "ps5"
+  | "xbox360";
 
 export type ToastSettings = {
   style: ToastStyleKind;

@@ -47,11 +47,11 @@ function StartupSettings() {
           />
           <span
             aria-hidden="true"
-            className="h-6 w-11 rounded-full border border-ink-600 bg-ink-800 transition-colors peer-checked:border-ps/60 peer-checked:bg-ps/25 peer-focus-visible:ring-2 peer-focus-visible:ring-ps/50 peer-disabled:opacity-50"
+            className="h-6 w-11 rounded-full border border-ink-600 bg-ink-800 transition-colors peer-checked:border-bar/60 peer-checked:bg-bar/25 peer-focus-visible:ring-2 peer-focus-visible:ring-bar/50 peer-disabled:opacity-50"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute left-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-fg-muted transition-transform peer-checked:translate-x-5 peer-checked:bg-ps peer-disabled:opacity-50"
+            className="pointer-events-none absolute left-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-fg-muted transition-transform peer-checked:translate-x-5 peer-checked:bg-bar peer-disabled:opacity-50"
           />
         </span>
       </label>

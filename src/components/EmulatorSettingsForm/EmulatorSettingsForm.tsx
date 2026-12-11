@@ -175,7 +175,7 @@ function EmulatorSettingsForm() {
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
       <div className="flex flex-col gap-4">
         {emulators.length === 0 && (
-          <p className="rounded-md border border-dashed border-ink-600 px-4 py-6 text-center text-sm text-fg-muted">
+          <p className="rounded border border-dashed border-ink-600 px-4 py-6 text-center text-sm text-fg-muted">
             Nessun emulatore configurato. Aggiungine uno qui sotto o usa il
             rilevamento automatico.
           </p>
@@ -188,7 +188,7 @@ function EmulatorSettingsForm() {
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-baseline gap-2">
-                <span className="truncate font-display text-sm font-semibold">
+                <span className="truncate font-display text-sm font-normal text-fg">
                   {emu.name || "Nuovo emulatore"}
                 </span>
                 <span className="meta shrink-0">{emu.kind}</span>
@@ -309,15 +309,15 @@ function EmulatorSettingsForm() {
             </div>
 
             {probes[emu.id] && (
-              <div className="flex flex-col gap-1.5 rounded-md border border-ink-700 bg-ink-950/60 p-3 font-mono text-[11px]">
+              <div className="flex flex-col gap-1.5 rounded border border-ink-700 bg-ink-950 p-3 font-mono text-[11px]">
                 <span
                   className={`flex items-start gap-2 ${
-                    probes[emu.id].log_exists ? "text-live" : "text-danger"
+                    probes[emu.id].log_exists ? "text-bar" : "text-danger"
                   }`}
                 >
                   <span
                     className={`status-dot mt-1 ${
-                      probes[emu.id].log_exists ? "bg-live" : "bg-danger"
+                      probes[emu.id].log_exists ? "bg-bar" : "bg-danger"
                     }`}
                   />
                   <span className="break-all">
@@ -328,12 +328,12 @@ function EmulatorSettingsForm() {
                 </span>
                 <span
                   className={`flex items-start gap-2 ${
-                    probes[emu.id].window_found ? "text-live" : "text-warn"
+                    probes[emu.id].window_found ? "text-bar" : "text-gold"
                   }`}
                 >
                   <span
                     className={`status-dot mt-1 ${
-                      probes[emu.id].window_found ? "bg-live" : "bg-warn"
+                      probes[emu.id].window_found ? "bg-bar" : "bg-gold"
                     }`}
                   />
                   <span className="break-all">
@@ -393,8 +393,8 @@ function EmulatorSettingsForm() {
           Salva
         </button>
         {saved && (
-          <span className="flex items-center gap-2 text-sm text-live">
-            <span className="status-dot bg-live" />
+          <span className="flex items-center gap-2 text-sm text-bar">
+            <span className="status-dot bg-bar" />
             Salvato ✓ (applicato subito)
           </span>
         )}

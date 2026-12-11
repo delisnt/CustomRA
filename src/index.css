@@ -3,8 +3,63 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  /* Schema scuro (predefinito), ricavato da RAWeb. */
+  :root,
+  [data-scheme="dark"] {
     color-scheme: dark;
+    --ink-950: 22 22 22;
+    --ink-900: 26 26 26;
+    --ink-850: 35 35 35;
+    --ink-800: 42 42 42;
+    --ink-700: 51 51 51;
+    --ink-600: 42 42 42;
+    --ink-500: 90 90 90;
+    --fg: 200 200 200;
+    --fg-muted: 163 163 163;
+    --fg-faint: 125 125 125;
+    --accent: 44 151 250;
+    --bar: 44 151 250;
+    --gold: 204 153 0;
+    --danger: 255 82 82;
+    --selection-text: 26 26 26;
+  }
+
+  [data-scheme="black"] {
+    color-scheme: dark;
+    --ink-950: 0 0 0;
+    --ink-900: 10 10 10;
+    --ink-850: 20 20 20;
+    --ink-800: 30 30 30;
+    --ink-700: 40 40 40;
+    --ink-600: 30 30 30;
+    --ink-500: 70 70 70;
+    --fg: 190 190 190;
+    --fg-muted: 150 150 150;
+    --fg-faint: 115 115 115;
+    --accent: 44 151 250;
+    --bar: 44 151 250;
+    --gold: 204 153 0;
+    --danger: 255 82 82;
+    --selection-text: 10 10 10;
+  }
+
+  [data-scheme="light"] {
+    color-scheme: light;
+    --ink-950: 241 241 241;
+    --ink-900: 248 248 248;
+    --ink-850: 255 255 255;
+    --ink-800: 230 230 230;
+    --ink-700: 214 214 214;
+    --ink-600: 208 208 208;
+    --ink-500: 190 190 190;
+    --fg: 66 66 66;
+    --fg-muted: 95 95 95;
+    --fg-faint: 118 118 118;
+    --accent: 64 64 64;
+    --bar: 11 113 193;
+    --gold: 168 126 0;
+    --danger: 179 38 30;
+    --selection-text: 255 255 255;
   }
 
   html,
@@ -19,17 +74,17 @@
   }
 
   ::selection {
-    background: rgba(63, 155, 224, 0.35);
-    color: #e6edf3;
+    background: rgb(var(--bar));
+    color: rgb(var(--selection-text));
   }
 
   :focus-visible {
-    outline: 2px solid #3f9be0;
+    outline: 2px solid rgb(var(--bar));
     outline-offset: 2px;
   }
 
   * {
-    scrollbar-color: #2a3742 transparent;
+    scrollbar-color: rgb(var(--ink-600)) transparent;
     scrollbar-width: thin;
   }
 
@@ -43,23 +98,23 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background: #2a3742;
+    background: rgb(var(--ink-600));
     border-radius: 9999px;
-    border: 2px solid #10161b;
+    border: 2px solid rgb(var(--ink-900));
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: #3a4a57;
+    background: rgb(var(--ink-500));
   }
 }
 
 @layer components {
   .label {
-    @apply block text-[13px] font-medium text-fg-muted;
+    @apply block text-[13px] text-fg-muted;
   }
 
   .field {
-    @apply w-full rounded-md border border-ink-600 bg-ink-950/70 px-3 py-2 text-sm text-fg shadow-inner outline-none transition-colors placeholder:text-fg-faint focus:border-ps focus:ring-1 focus:ring-ps/40;
+    @apply w-full rounded border border-ink-600 bg-ink-950 px-3 py-2 text-sm text-fg outline-none transition-colors placeholder:text-fg-faint focus:border-bar;
   }
 
   .field:disabled {
@@ -71,27 +126,28 @@
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded border px-3 py-2 text-sm font-normal transition-colors disabled:pointer-events-none disabled:opacity-50;
   }
 
+  /* I pulsanti RA hanno fondo embed, testo oro e bordo sottile. */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent bg-ps px-3 py-2 text-sm font-medium text-ink-950 transition-colors hover:bg-ps-bright disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded border border-gold/70 bg-ink-950 px-3 py-2 text-sm font-normal text-gold transition-colors hover:border-gold hover:bg-ink-800 hover:text-fg disabled:pointer-events-none disabled:opacity-50;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-ink-600 bg-ink-800 px-3 py-2 text-sm font-medium text-fg transition-colors hover:border-ink-500 hover:bg-ink-700 disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded border border-ink-600 bg-ink-950 px-3 py-2 text-sm font-normal text-gold transition-colors hover:border-ink-500 hover:bg-ink-800 hover:text-fg disabled:pointer-events-none disabled:opacity-50;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium text-fg-muted transition-colors hover:bg-ink-800 hover:text-fg disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded border border-transparent px-3 py-2 text-sm font-normal text-gold transition-colors hover:bg-ink-800 hover:text-fg disabled:pointer-events-none disabled:opacity-50;
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger/10 disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded border border-danger/50 bg-ink-950 px-3 py-2 text-sm font-normal text-danger transition-colors hover:bg-danger/10 hover:text-fg disabled:pointer-events-none disabled:opacity-50;
   }
 
   .panel {
-    @apply rounded-lg border border-ink-600/80 bg-ink-850 shadow-hud;
+    @apply rounded border border-ink-600 bg-ink-850 shadow-hud;
   }
 
   .meta {
@@ -102,46 +158,33 @@
     @apply inline-block h-2 w-2 shrink-0 rounded-full;
   }
 
-  /* Cornice da HUD: due angoli in accento, niente bordi su tutto il pannello. */
-  .hud-frame {
-    position: relative;
+  .slider {
+    @apply h-1.5 w-full cursor-pointer appearance-none rounded outline-none;
   }
 
-  .hud-frame::before,
-  .hud-frame::after {
-    position: absolute;
-    width: 16px;
-    height: 16px;
-    border-color: #3f9be0;
-    pointer-events: none;
-    content: "";
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: rgb(var(--gold));
+    border: 1px solid rgb(var(--ink-900));
+    box-shadow: 0 0 0 2px rgb(var(--ink-850));
   }
 
-  .hud-frame::before {
-    top: -1px;
-    left: -1px;
-    border-top: 1px solid;
-    border-left: 1px solid;
-    border-top-left-radius: 8px;
+  .slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: rgb(var(--gold));
+    border: 1px solid rgb(var(--ink-900));
+    box-shadow: 0 0 0 2px rgb(var(--ink-850));
   }
 
-  .hud-frame::after {
-    right: -1px;
-    bottom: -1px;
-    border-right: 1px solid;
-    border-bottom: 1px solid;
-    border-bottom-right-radius: 8px;
-  }
-}
-
-@layer utilities {
-  .dot-grid {
-    background-image: radial-gradient(
-      circle at 1px 1px,
-      rgba(147, 163, 179, 0.16) 1px,
-      transparent 0
-    );
-    background-size: 16px 16px;
+  .slider:focus-visible {
+    outline: 2px solid rgb(var(--bar));
+    outline-offset: 4px;
   }
 }
 

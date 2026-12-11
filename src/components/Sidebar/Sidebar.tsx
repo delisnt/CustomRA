@@ -12,18 +12,18 @@ const NAV_ITEMS = [
 
 function Sidebar({ active, onSelect }: SidebarProps) {
   return (
-    <nav className="flex w-56 shrink-0 flex-col border-r border-ink-700/80 bg-ink-950/60 px-3 py-5">
+    <nav className="flex w-56 shrink-0 flex-col border-r border-ink-600 bg-ink-950 px-3 py-5">
       <div className="flex items-center gap-3 px-2 pb-8">
         <img
           src={cheevoBadge}
           alt=""
-          className="h-9 w-9 rounded-md ring-1 ring-ink-600"
+          className="h-9 w-9 rounded ring-1 ring-gold/50"
         />
         <div className="flex min-w-0 flex-col">
-          <span className="font-display text-[15px] font-semibold leading-none tracking-tight">
+          <span className="font-display text-[15px] font-normal leading-none text-bar">
             customRA
           </span>
-          <span className="mt-1 truncate text-[11px] text-fg-muted">
+          <span className="mt-1 text-[11px] leading-tight text-fg-muted">
             Overlay RetroAchievements
           </span>
         </div>
@@ -38,7 +38,7 @@ function Sidebar({ active, onSelect }: SidebarProps) {
               type="button"
               onClick={() => onSelect(item.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`group flex items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors ${
+              className={`group flex items-center gap-3 rounded px-3 py-2 text-left text-sm transition-colors ${
                 isActive
                   ? "bg-ink-800 text-fg"
                   : "text-fg-muted hover:bg-ink-800/60 hover:text-fg"
@@ -47,7 +47,7 @@ function Sidebar({ active, onSelect }: SidebarProps) {
               <span
                 className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
                   isActive
-                    ? "bg-ps"
+                    ? "bg-gold"
                     : "bg-ink-500 group-hover:bg-fg-faint"
                 }`}
               />

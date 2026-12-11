@@ -48,6 +48,19 @@ describe("GameStatusToast", () => {
     expect(screen.getByText("12/40 trofei")).toBeInTheDocument();
   });
 
+  it("usa l'etichetta di progresso RetroAchievements", () => {
+    render(
+      <GameStatusToast
+        {...game}
+        settings={settings("ra")}
+        disableEntryAnimation
+      />,
+    );
+
+    expect(screen.getByText("Progresso gioco")).toBeInTheDocument();
+    expect(screen.getByText("12/40 obiettivi")).toBeInTheDocument();
+  });
+
   it("mostra il completamento nel layout classico", () => {
     render(
       <GameStatusToast

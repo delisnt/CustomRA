@@ -16,6 +16,7 @@ import { TOAST_STYLE_COLORS } from "../constants/toastThemes";
 
 const STYLES: { id: ToastStyleKind; name: string }[] = [
   { id: "classic", name: "Classico" },
+  { id: "ra", name: "RetroAchievements" },
   { id: "ps4", name: "PlayStation 4" },
   { id: "ps5", name: "PlayStation 5" },
   { id: "xbox360", name: "Xbox 360" },
@@ -87,7 +88,7 @@ function SizeRow({
 function StyleSection({ style, name }: { style: ToastStyleKind; name: string }) {
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="font-display text-sm font-semibold text-fg-muted">
+      <h2 className="border-b border-accent/80 pb-1 font-display text-sm font-normal text-accent">
         {name}
       </h2>
       <div className="flex flex-col gap-5">
@@ -114,9 +115,9 @@ function ToastLab() {
   const styles = only ? STYLES.filter((s) => s.id === only) : STYLES;
 
   return (
-    <div className="min-h-screen bg-ink-950 p-10 text-fg">
+    <div className="min-h-screen bg-ink-900 p-10 text-fg">
       <header className="mb-10">
-        <h1 className="font-display text-lg font-semibold">
+        <h1 className="font-display text-lg font-normal text-accent">
           Banco di prova dei toast
         </h1>
         <p className="text-sm text-fg-muted">

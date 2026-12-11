@@ -3,6 +3,7 @@ import EmulatorSettingsForm from "../components/EmulatorSettingsForm/EmulatorSet
 import CredentialsForm from "../components/CredentialsForm/CredentialsForm";
 import StartupSettings from "../components/StartupSettings/StartupSettings";
 import LogSettings from "../components/LogSettings/LogSettings";
+import ThemeSettings from "../components/ThemeSettings/ThemeSettings";
 import SettingsSection from "../components/SettingsSection/SettingsSection";
 
 function SettingsPage() {
@@ -20,6 +21,13 @@ function SettingsPage() {
         description="Stile, colori, posizione e durata delle notifiche sopra il gioco."
       >
         <ToastSettingsForm />
+      </SettingsSection>
+
+      <SettingsSection
+        title="Tema"
+        description="Gli schemi di RetroAchievements: scuro, nero o chiaro. Si applica subito."
+      >
+        <ThemeSettings />
       </SettingsSection>
 
       <SettingsSection
