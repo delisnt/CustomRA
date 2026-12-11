@@ -2,7 +2,9 @@
 
 Overlay desktop per RetroAchievements: legge il log dell'emulatore, intercetta
 sblocco achievement e caricamento gioco, e mostra un toast in stile PS4, PS5 o
-Xbox 360 sopra la finestra del gioco.
+Xbox 360 sopra la finestra del gioco. Con una combinazione di tasti apre anche
+un pannello sopra l'emulatore con il progresso e gli obiettivi ancora da
+sbloccare.
 
 App Tauri 2 (Rust) + React 19 + TypeScript. Windows only: l'aggancio alla
 finestra dell'emulatore e la cifratura delle credenziali usano API Win32.
@@ -52,6 +54,33 @@ npm run tauri build
 Salvare la configurazione degli emulatori riavvia i watcher: non serve
 riavviare l'app.
 
+## Pannello di gioco
+
+Con un gioco in corso, **F10** (configurabile) apre un pannello sopra
+l'emulatore; la stessa combinazione, **Esc** o un clic sul velo lo chiudono e
+il focus torna al gioco. Il pannello mostra:
+
+- titolo, icona e barra `sbloccati/totali`;
+- gli obiettivi ancora da sbloccare, con descrizione e punti;
+- la durata della sessione e gli sblocchi fatti;
+- il pulsante **Silenzia notifiche**, che nasconde i toast fino a fine gioco.
+
+Dalle **Impostazioni → Pannello di gioco**:
+
+- si cambia la combinazione: un tasto F oppure una combinazione con Ctrl, Alt,
+  Maiusc o Win (un tasto da solo intercetterebbe quel tasto in tutto Windows);
+- si attiva l'apertura automatica all'avvio del gioco (spenta di default,
+  perché il gioco può andare in pausa).
+
+Mentre c'è un gioco la finestra principale lascia il posto al pannello: si
+nasconde all'avvio del gioco e torna a fine gioco solo se era visibile prima
+(se l'app era nella tray resta nella tray). "Mostra RAbuddy" dalla tray apre
+il pannello.
+
+Il pannello non si apre, e la finestra principale non si nasconde, se
+l'emulatore non è in primo piano o se è in schermo intero esclusivo: in
+quel caso un toast invita a passare alla modalità a finestra senza bordi.
+
 ## Log supportati
 
 | Emulatore | Riconoscimento finestra | Trigger progresso |
@@ -80,6 +109,7 @@ build completa dell'app Tauri su Windows.
 ```
 src/                    frontend React
   components/           toast, form delle impostazioni, dashboard
+  pages/                overlay (toast), pannello di gioco, impostazioni
   hooks/                listener eventi, sincronizzazione impostazioni, timer coda
   store/                stato della coda dei toast (zustand)
 src-tauri/src/          backend Rust
@@ -90,6 +120,7 @@ src-tauri/src/          backend Rust
   secret.rs             cifratura DPAPI
   win32.rs              aggancio finestre (EnumWindows, client rect)
   overlay.rs            posizione/visibilità della finestra overlay
+  panel.rs              pannello: combo globale, apertura/chiusura, guardie
   watcher.rs            thread che seguono i log e parsing delle righe
   retroachievements.rs  client HTTP + endpoint RetroAchievements
 ```
