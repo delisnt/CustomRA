@@ -77,11 +77,14 @@ fn main_action(
     main_visible: bool,
     hidden_by_game: bool,
     can_open_panel: bool,
+    started_now: bool,
 ) -> MainAction {
     match (was_active, now_active) {
         // Parte un gioco: la main cede il posto al pannello, se era visibile e
         // se il pannello può davvero aprirsi (altrimenti resterebbe il vuoto).
-        (false, true) if main_visible && can_open_panel => MainAction::Hide,
+        // `started_now` è falso quando la sessione viene solo ricostruita
+        // all'avvio di RAbuddy: il gioco non è appena partito.
+        (false, true) if main_visible && can_open_panel && started_now => MainAction::Hide,
         // Il gioco finisce: torna solo se l'avevamo nascosta noi.
         (true, false) if hidden_by_game => MainAction::Restore,
         _ => MainAction::Keep,
@@ -220,6 +223,17 @@ pub(crate) fn set_auto_open(app: &AppHandle, enabled: bool) -> Result<(), String
 /// Aggiorna il gioco agganciato. Se il gioco finisce con il pannello aperto,
 /// il pannello si chiude da solo.
 pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
+    update_active_game(app, game, true);
+}
+
+/// Aggancia una sessione già in corso quando RAbuddy parte dopo il gioco: la
+/// finestra principale resta com'è e il pannello non si apre da solo, perché
+/// il gioco non è appena partito.
+pub(crate) fn attach_active_game(app: &AppHandle, game: ActiveGame) {
+    update_active_game(app, Some(game), false);
+}
+
+fn update_active_game(app: &AppHandle, game: Option<ActiveGame>, announce_start: bool) {
     let state = app.state::<AppState>();
     let now_active = game.is_some();
     let was_active = std::mem::replace(&mut *state.active_game.lock().unwrap(), game).is_some();
@@ -230,8 +244,8 @@ pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
         .is_some_and(|window| window.is_visible().unwrap_or(false));
     let hidden_by_game = *state.main_hidden_by_game.lock().unwrap();
 
-    // Le guardie contano solo all'avvio del gioco.
-    let starting = !was_active && now_active;
+    // Le guardie e la cessione della main contano solo all'avvio del gioco.
+    let starting = announce_start && !was_active && now_active;
     let block = if starting {
         let target = state
             .active_game
@@ -254,6 +268,7 @@ pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
         main_visible,
         hidden_by_game,
         block.is_none(),
+        starting,
     );
 
     match action {
@@ -473,20 +488,28 @@ mod tests {
     #[test]
     fn all_avvio_del_gioco_la_main_visibile_si_nasconde() {
         assert_eq!(
-            main_action(false, true, true, false, true),
+            main_action(false, true, true, false, true, true),
             MainAction::Hide
+        );
+    }
+
+    #[test]
+    fn una_sessione_gia_in_corso_non_nasconde_la_main() {
+        assert_eq!(
+            main_action(false, true, true, false, true, false),
+            MainAction::Keep
         );
     }
 
     #[test]
     fn se_l_app_era_in_tray_la_main_non_si_tocca() {
         assert_eq!(
-            main_action(false, true, false, false, true),
+            main_action(false, true, false, false, true, true),
             MainAction::Keep
         );
         // E a fine gioco non compare dal nulla.
         assert_eq!(
-            main_action(true, false, false, false, true),
+            main_action(true, false, false, false, true, true),
             MainAction::Keep
         );
     }
@@ -494,20 +517,23 @@ mod tests {
     #[test]
     fn a_fine_gioco_la_main_torna_solo_se_l_abbiamo_nascosta() {
         assert_eq!(
-            main_action(true, false, false, true, true),
+            main_action(true, false, false, true, true, true),
             MainAction::Restore
         );
     }
 
     #[test]
     fn il_cambio_di_gioco_non_sfarfalla() {
-        assert_eq!(main_action(true, true, false, true, true), MainAction::Keep);
+        assert_eq!(
+            main_action(true, true, false, true, true, true),
+            MainAction::Keep
+        );
     }
 
     #[test]
     fn se_il_pannello_non_puo_aprirsi_la_main_resta() {
         assert_eq!(
-            main_action(false, true, true, false, false),
+            main_action(false, true, true, false, false, true),
             MainAction::Keep
         );
     }

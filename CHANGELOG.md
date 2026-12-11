@@ -37,6 +37,10 @@ segue [SemVer](https://semver.org/lang/it/).
 - Tema dell'interfaccia completo con gli schemi RetroAchievements: scuro, nero
   e chiaro, scelti da Impostazioni → Tema, applicati subito e persistiti in
   `ui.json`.
+- Avvio a partita già in corso: se RAbuddy parte dopo l'emulatore, ricostruisce
+  la sessione dal fondo del log. Dashboard, scheda e pannello funzionano subito,
+  senza toast per gli sblocchi già avvenuti e senza nascondere la finestra
+  principale.
 
 ### Modificato
 
@@ -53,6 +57,12 @@ segue [SemVer](https://semver.org/lang/it/).
   pulsanti oro su fondo embed, barre blu/oro e badge con bordo da 2px. Restano
   la sidebar con stato, il pannello del gioco, i form uniformati e la finestra
   overlay trasparente.
+
+### Sicurezza
+
+- Gli errori di rete di RetroAchievements non riportano più l'URL completo, che
+  contiene la API key in `y=...`: il messaggio viene ripulito prima di finire
+  nei log e nella Dashboard.
 
 ## [0.1.0] - 2026-12-10
 

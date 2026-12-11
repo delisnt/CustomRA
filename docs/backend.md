@@ -121,6 +121,23 @@ Il ciclo di vita di un thread:
 6. **Riallineamento overlay**: mentre un gioco è attivo (`active_status` è
    impostato) riallinea l'overlay alla finestra dell'emulatore ogni secondo.
 
+### Sessione già in corso all'avvio
+
+RAbuddy può essere avviato (o riavviato) quando il gioco è già partito: il log
+non riceverà un nuovo `Game loaded`. Prima di mettersi in coda, se la finestra
+dell'emulatore esiste, `watch_log` legge al massimo gli ultimi 4 MB del file
+(`recover_session`) e ricostruisce l'ultimo `Game <id> loaded` non seguito da
+un'uscita, insieme agli achievement già premiati nel fondo.
+
+Se la scheda del gioco non esiste ancora, il watcher chiama
+`attach_active_game`: aggancia il gioco e crea la scheda, ma non nasconde la
+finestra principale e non apre il pannello, perché il gioco non è appena
+partito. Emette `game-progress-updated` (non `game-loaded`), così la Dashboard
+si aggiorna senza mostrare un toast. Gli id trovati nel fondo alimentano la
+deduplica: una rilettura del log non rimanda i toast di sblocchi già avvenuti.
+Se invece il watcher viene riavviato a partita in corso e la scheda è già quella
+del gioco, riprende solo `active_status` senza azzerare durata e sblocchi.
+
 ### Stato dei watcher
 
 Ogni watcher emette l'evento `watcher-status` con
@@ -173,8 +190,7 @@ Quando il trigger di progresso scatta con un `pending_game_id`, il backend:
 
 1. legge credenziali e id gioco;
 2. chiama `get_game_progress` (se le credenziali ci sono);
-4. crea la scheda del gioco (`GameCard`: obiettivi mancanti, inizio sessione) per il pannello;
-5. emette `game-loaded` con `GameStatus` e salva lo stato in `active_status`.
+3. crea la scheda del gioco (`GameCard`: obiettivi mancanti, inizio sessione) per il pannello;
 4. emette `game-loaded` con `GameStatus` e salva lo stato in `active_status`.
 
 Quando una riga contiene `Awarding achievement`, il backend estrae l'id,
@@ -248,7 +264,9 @@ espone `Rank` e `TotalRanked`.
 
 `get_json()` gestisce esplicitamente:
 
-- errori di rete;
+- errori di rete: `reqwest` allega all'errore l'URL completo, che contiene la
+  API key in `y=...`; `transport_error` la toglie con `without_url` prima che
+  il messaggio finisca nei log o nella Dashboard;
 - risposta non JSON;
 - `{"Success": false, "Error": "..."}`;
 - status HTTP non 2xx.
@@ -289,7 +307,7 @@ file.
 ## Test
 
 I test stanno accanto al codice che coprono: `#[cfg(test)] mod tests` in
-`config.rs`, `watcher.rs` e `win32.rs`. Coprono:
+`config.rs`, `watcher.rs`, `win32.rs` e `retroachievements.rs`. Coprono:
 
 - `parse_game_loaded` (id estratto, righe senza gioco ignorate);
 - `find_id` (id estratto, righe rotte ignorate);
@@ -298,9 +316,13 @@ I test stanno accanto al codice che coprono: `#[cfg(test)] mod tests` in
 - `expand_env_vars` (una e più variabili, variabili sconosciute, `%` isolate);
 - `read_next_line` (righe non UTF-8, righe incomplete);
 - `already_awarded` (deduplica degli sblocchi);
+- `recover_session` (sessione già in corso dal fondo del log, chiusura gioco,
+  deduplica degli sblocchi, coda tagliata a metà riga, log assente);
 - `increment_unlocked` (contatore senza superare il totale);
 - `is_game_completed` (completamento al raggiungimento del totale);
 - `first_existing_log` (rilevamento solo di file esistenti);
-- `window_matches_target` (titolo o processo in primo piano).
+- `window_matches_target` (titolo o processo in primo piano);
+- `transport_error` / `build_user_stats` (statistiche e messaggi d'errore senza
+  la API key).
 
-Si lanciano con `cargo test` dentro `src-tauri/`. API e overlay non hanno test.
+Si lanciano con `cargo test` dentro `src-tauri/`.

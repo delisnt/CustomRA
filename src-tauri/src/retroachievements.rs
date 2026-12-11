@@ -197,6 +197,16 @@ async fn throttle() {
     *last = Some(Instant::now());
 }
 
+/// Messaggio per un errore di trasporto. `reqwest` allega l'URL completo, che
+/// qui contiene la API key in `y=...`: `without_url` lo toglie prima che
+/// finisca nei log e nei messaggi mostrati dalla Dashboard.
+fn transport_error(error: reqwest::Error) -> String {
+    format!(
+        "Richiesta a RetroAchievements fallita: {}",
+        error.without_url()
+    )
+}
+
 /// GET + deserializzazione, con gli errori delle API RetroAchievements gestiti
 /// esplicitamente (status HTTP e `{"Success": false, "Error": "..."}`).
 async fn get_json<T: DeserializeOwned>(url: &str) -> Result<T, String> {
@@ -206,7 +216,7 @@ async fn get_json<T: DeserializeOwned>(url: &str) -> Result<T, String> {
         .get(url)
         .send()
         .await
-        .map_err(|e| format!("Richiesta a RetroAchievements fallita: {}", e))?;
+        .map_err(transport_error)?;
 
     let status = response.status();
     let body = response
@@ -541,5 +551,33 @@ mod game_progress_tests {
             r#"{"Title":"Demo","ImageIcon":"/i.png","NumAchievements":0,"NumAwardedToUser":0}"#,
         );
         assert!(data.achievements.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::*;
+
+    #[test]
+    fn gli_errori_di_rete_non_espongono_la_api_key() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let error = runtime.block_on(async {
+            // Porta chiusa: la connessione fallisce subito e `reqwest` allega
+            // all'errore l'URL con la chiave, come in una rete assente.
+            match http_client()
+                .get("http://127.0.0.1:1/API/?z=danie&y=CHIAVE_SEGRETA")
+                .send()
+                .await
+            {
+                Ok(_) => panic!("la connessione doveva fallire"),
+                Err(error) => error,
+            }
+        });
+
+        let message = transport_error(error);
+        assert!(
+            !message.contains("CHIAVE_SEGRETA"),
+            "la chiave è finita nel messaggio: {message}"
+        );
     }
 }

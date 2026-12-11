@@ -37,10 +37,12 @@ npm run tauri build
    viene cifrata con **DPAPI** (`CryptProtectData`) e salvata in
    `credentials.json` nella cartella dati dell'app: è decifrabile solo dallo
    stesso utente Windows sulla stessa macchina. Il frontend riceve solo
-   l'informazione "chiave presente", mai il valore.
+   l'informazione "chiave presente", mai il valore; gli errori di rete non
+   riportano l'URL, quindi la chiave non finisce nei log.
 2. Per ogni emulatore configurato parte un thread che segue il file di log in
    coda (tail). Se il log non esiste ancora, il thread aspetta invece di
-   morire; se il file ruota o sparisce, riapre o torna in attesa.
+   morire; se il file ruota o sparisce, riapre o torna in attesa. Se RAbuddy
+   parte a partita già iniziata, ricostruisce la sessione dal fondo del log.
 3. Dal log si riconoscono due cose:
    - `Game <id> loaded` → id del gioco in corso;
    - la riga di trigger per emulatore (`achievements active` su PCSX2,
