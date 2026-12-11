@@ -2,17 +2,21 @@ import AchievementToastContainer from "./AchievementToastContainer";
 import { ACHIEVEMENT_THEMES } from "../../constants/toastThemes";
 import { AchievementToastProps, ToastSettings } from "../../types";
 import { useStore } from "../../store/store";
-import { checkTrophy } from "../../utils/utils";
+import { checkTrophy, trophyTier } from "../../utils/utils";
 import cheevoBadge from "../../assets/cheevo.png";
 
 type AchievementToastViewProps = AchievementToastProps & {
   settings?: ToastSettings;
   disableEntryAnimation?: boolean;
+  entryDelay?: number;
+  ref?: React.Ref<HTMLDivElement>;
 };
 
 function AchievementToast({
   settings: overrideSettings,
   disableEntryAnimation,
+  entryDelay,
+  ref,
   title,
   description,
   points,
@@ -22,6 +26,8 @@ function AchievementToast({
   const settings = overrideSettings ?? storeSettings;
   const theme = ACHIEVEMENT_THEMES[settings.style];
   const trophy = checkTrophy(points);
+  // Il riflesso è riservato all'oro: accompagna solo gli sblocchi più pesanti.
+  const showShine = trophyTier(points) === "gold";
 
   const trophyWidth = Math.round(settings.fontSize * 1.4);
   const trophyHeight = Math.round(settings.fontSize * 0.95);
@@ -45,10 +51,13 @@ function AchievementToast({
 
   return (
     <AchievementToastContainer
+      ref={ref}
       settings={settings}
       disableEntryAnimation={disableEntryAnimation}
+      entryDelay={entryDelay}
     >
       <div className={theme.content} style={{ background: theme.background }}>
+        {showShine && <span aria-hidden="true" className="toast-shine" />}
         <div className={theme.badgeWrapper}>
           <div className="relative shrink-0">
             <img
