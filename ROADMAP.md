@@ -102,7 +102,7 @@ toast resta indipendente.
   Prima versione di sola lettura: titolo, barra `sbloccati/totali`, elenco degli
   obiettivi mancanti (da `GetGameInfoAndUserProgress`, già scaricato), sblocchi
   e durata della sessione, pulsante "silenzia notifiche".
-- [ ] **Ripristino del focus affidabile** (S, P1)
+- [x] **Ripristino del focus affidabile** (S, P1, fatto)
   Alla chiusura il gioco deve tornare in primo piano e non restare appeso:
   ricordare la finestra agganciata e verificarla prima di ridarle il focus.
 

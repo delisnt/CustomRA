@@ -5,7 +5,7 @@ use crate::logging::log_line;
 use crate::state::{ActiveGame, AppState, PANEL_AUTO_OPEN_KEY, PANEL_SHORTCUT_KEY, PANEL_STORE};
 use crate::win32::{
     find_target_window, focus_window, get_client_rect_for_target, is_exclusive_fullscreen,
-    is_target_foreground,
+    is_target_foreground, window_exists,
 };
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
@@ -366,6 +366,17 @@ fn open(app: &AppHandle) -> bool {
     true
 }
 
+/// Finestra a cui ridare il focus: quella ricordata all'apertura se esiste
+/// ancora, altrimenti quella appena ritrovata (l'emulatore può aver ricreato la
+/// finestra mentre il pannello era aperto).
+fn choose_focus_handle(stored: isize, stored_alive: bool, refound: Option<isize>) -> Option<isize> {
+    if stored_alive {
+        Some(stored)
+    } else {
+        refound
+    }
+}
+
 /// Chiude il pannello. Con `restore_focus` il gioco torna in primo piano,
 /// altrimenti il focus resta dov'è (gioco già chiuso).
 pub(crate) fn close(app: &AppHandle, restore_focus: bool) {
@@ -383,9 +394,30 @@ pub(crate) fn close(app: &AppHandle, restore_focus: bool) {
     }
     let _ = app.emit(PANEL_VISIBILITY_EVENT, false);
 
-    if let (true, Some(handle)) = (restore_focus, emulator) {
-        if !focus_window(handle) {
-            log_line!("Focus non restituito all'emulatore: finestra non più valida");
+    if let (true, Some(stored)) = (restore_focus, emulator) {
+        // Verifica prima di ridare il focus: se l'handle ricordato non vale più
+        // si cerca di nuovo l'emulatore dal bersaglio del gioco in corso.
+        let target = app
+            .state::<AppState>()
+            .active_game
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|game| game.target.clone());
+        let stored_alive = window_exists(stored);
+        let refound = if stored_alive {
+            None
+        } else {
+            target.as_ref().and_then(find_target_window)
+        };
+
+        match choose_focus_handle(stored, stored_alive, refound) {
+            Some(handle) => {
+                if !focus_window(handle) {
+                    log_line!("Focus non restituito all'emulatore: Windows ha rifiutato il cambio");
+                }
+            }
+            None => log_line!("Focus non restituito all'emulatore: finestra non trovata"),
         }
     }
 }
@@ -393,6 +425,22 @@ pub(crate) fn close(app: &AppHandle, restore_focus: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn il_focus_torna_alla_finestra_ricordata_se_esiste() {
+        assert_eq!(choose_focus_handle(10, true, Some(20)), Some(10));
+        assert_eq!(choose_focus_handle(10, true, None), Some(10));
+    }
+
+    #[test]
+    fn se_la_finestra_e_stata_ricreata_si_usa_quella_nuova() {
+        assert_eq!(choose_focus_handle(10, false, Some(20)), Some(20));
+    }
+
+    #[test]
+    fn se_la_finestra_e_sparita_non_si_ridare_il_focus() {
+        assert_eq!(choose_focus_handle(10, false, None), None);
+    }
 
     #[test]
     fn accetta_tasti_funzione_e_combo_con_modificatori() {

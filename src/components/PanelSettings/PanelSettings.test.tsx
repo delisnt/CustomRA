@@ -21,6 +21,17 @@ afterEach(() => {
 const toggle = () =>
   screen.getByRole("checkbox", { name: /Apri il pannello all'avvio/ });
 
+/**
+ * Avvia la cattura della combo. Il pulsante esiste subito ma resta disabilitato
+ * finché la combo salvata non è stata letta: cliccarlo prima non fa nulla, e su
+ * una macchina lenta (la CI) succedeva proprio questo.
+ */
+async function startCapture() {
+  const button = await screen.findByRole("button", { name: "Cambia" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+}
+
 /** Risposte di base: preferenza e combo salvate, `overrides` per i comandi di scrittura. */
 function backend(
   state: { autoOpen?: boolean; shortcut?: string } = {},
@@ -31,7 +42,10 @@ function backend(
     if (cmd === "get_panel_auto_open")
       return Promise.resolve(state.autoOpen ?? false);
     if (cmd === "get_panel_shortcut")
-      return Promise.resolve(state.shortcut ?? "F10");
+      // Risposta in ritardo, come su una macchina lenta.
+      return new Promise((resolve) =>
+        setTimeout(() => resolve(state.shortcut ?? "F10"), 30),
+      );
     return Promise.resolve(undefined);
   });
 }
@@ -86,7 +100,7 @@ describe("PanelSettings", () => {
     );
 
     render(<PanelSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "Cambia" }));
+    await startCapture();
     expect(screen.getByText("Premi i tasti…")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { code: "KeyP", ctrlKey: true, shiftKey: true });
@@ -109,7 +123,7 @@ describe("PanelSettings", () => {
     );
 
     render(<PanelSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "Cambia" }));
+    await startCapture();
     fireEvent.keyDown(window, { code: "F9" });
 
     expect(
@@ -124,7 +138,7 @@ describe("PanelSettings", () => {
     backend();
 
     render(<PanelSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "Cambia" }));
+    await startCapture();
     fireEvent.keyDown(window, { code: "Escape" });
 
     expect(screen.queryByText("Premi i tasti…")).not.toBeInTheDocument();
