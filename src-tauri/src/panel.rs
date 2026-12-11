@@ -13,6 +13,9 @@ pub(crate) const PANEL_WINDOW: &str = "panel";
 pub(crate) const PANEL_SHORTCUT: &str = "F10";
 /// Evento verso il frontend del pannello quando si apre o si chiude.
 const PANEL_VISIBILITY_EVENT: &str = "panel-visibility";
+/// Evento verso l'overlay quando la finestra principale cede il posto al
+/// pannello: il payload è la combo da mostrare nell'avviso.
+const OVERLAY_MODE_EVENT: &str = "overlay-mode";
 
 /// Cosa fare quando si preme la combo.
 #[derive(Debug, PartialEq)]
@@ -30,6 +33,29 @@ fn toggle_action(panel_open: bool, game_active: bool) -> ToggleAction {
         ToggleAction::Open
     } else {
         ToggleAction::Ignore
+    }
+}
+
+/// Cosa fare con la finestra principale quando cambia lo stato del gioco.
+#[derive(Debug, PartialEq)]
+enum MainAction {
+    Hide,
+    Restore,
+    Keep,
+}
+
+fn main_action(
+    was_active: bool,
+    now_active: bool,
+    main_visible: bool,
+    hidden_by_game: bool,
+) -> MainAction {
+    match (was_active, now_active) {
+        // Parte un gioco: la main cede il posto al pannello, se era visibile.
+        (false, true) if main_visible => MainAction::Hide,
+        // Il gioco finisce: torna solo se l'avevamo nascosta noi.
+        (true, false) if hidden_by_game => MainAction::Restore,
+        _ => MainAction::Keep,
     }
 }
 
@@ -64,11 +90,57 @@ pub(crate) fn register_shortcut(app: &AppHandle) {
 /// Aggiorna il gioco agganciato. Se il gioco finisce con il pannello aperto,
 /// il pannello si chiude da solo.
 pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
-    let ended = game.is_none();
-    *app.state::<AppState>().active_game.lock().unwrap() = game;
-    if ended && is_open(app) {
+    let state = app.state::<AppState>();
+    let now_active = game.is_some();
+    let was_active = std::mem::replace(&mut *state.active_game.lock().unwrap(), game).is_some();
+
+    let main = app.get_webview_window("main");
+    let main_visible = main
+        .as_ref()
+        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    let hidden_by_game = *state.main_hidden_by_game.lock().unwrap();
+
+    match main_action(was_active, now_active, main_visible, hidden_by_game) {
+        MainAction::Hide => {
+            if let Some(window) = &main {
+                let _ = window.hide();
+                *state.main_hidden_by_game.lock().unwrap() = true;
+                // Avvisa l'utente (toast nell'overlay) di dove è finita la finestra.
+                let _ = app.emit(OVERLAY_MODE_EVENT, PANEL_SHORTCUT);
+            }
+        }
+        MainAction::Restore => {
+            if let Some(window) = &main {
+                let _ = window.show();
+            }
+            *state.main_hidden_by_game.lock().unwrap() = false;
+        }
+        MainAction::Keep => {}
+    }
+
+    if !now_active && is_open(app) {
         // Il gioco è chiuso: non c'è più una finestra a cui ridare il focus.
         close(app, false);
+    }
+}
+
+/// "Mostra RAbuddy": con un gioco in corso apre il pannello, altrimenti la
+/// finestra principale. Se il pannello non si può aprire (emulatore non
+/// trovato) si ripiega sulla main, così il comando non resta muto.
+pub(crate) fn show_app(app: &AppHandle) {
+    let game_active = app
+        .state::<AppState>()
+        .active_game
+        .lock()
+        .unwrap()
+        .is_some();
+    if game_active && (is_open(app) || open(app)) {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
     }
 }
 
@@ -88,25 +160,28 @@ pub(crate) fn toggle_panel(app: &AppHandle) {
         .unwrap()
         .is_some();
     match toggle_action(is_open(app), game_active) {
-        ToggleAction::Open => open(app),
+        ToggleAction::Open => {
+            open(app);
+        }
         ToggleAction::Close => close(app, true),
         ToggleAction::Ignore => {}
     }
 }
 
-fn open(app: &AppHandle) {
+/// Apre il pannello; falso se non è stato possibile.
+fn open(app: &AppHandle) -> bool {
     let Some(game) = app.state::<AppState>().active_game.lock().unwrap().clone() else {
-        return;
+        return false;
     };
     let Some(window) = app.get_webview_window(PANEL_WINDOW) else {
-        return;
+        return false;
     };
     // Senza emulatore non c'è un rettangolo su cui posizionarsi.
     let (Some(rect), Some(emulator)) = (
         get_client_rect_for_target(&game.target),
         find_target_window(&game.target),
     ) else {
-        return;
+        return false;
     };
 
     let _ = window.set_position(PhysicalPosition::new(rect.left, rect.top));
@@ -122,6 +197,7 @@ fn open(app: &AppHandle) {
 
     *app.state::<AppState>().panel_return_focus.lock().unwrap() = Some(emulator);
     let _ = app.emit(PANEL_VISIBILITY_EVENT, true);
+    true
 }
 
 /// Chiude il pannello. Con `restore_focus` il gioco torna in primo piano,
@@ -160,6 +236,28 @@ mod tests {
     #[test]
     fn con_un_gioco_la_combo_apre() {
         assert_eq!(toggle_action(false, true), ToggleAction::Open);
+    }
+
+    #[test]
+    fn all_avvio_del_gioco_la_main_visibile_si_nasconde() {
+        assert_eq!(main_action(false, true, true, false), MainAction::Hide);
+    }
+
+    #[test]
+    fn se_l_app_era_in_tray_la_main_non_si_tocca() {
+        assert_eq!(main_action(false, true, false, false), MainAction::Keep);
+        // E a fine gioco non compare dal nulla.
+        assert_eq!(main_action(true, false, false, false), MainAction::Keep);
+    }
+
+    #[test]
+    fn a_fine_gioco_la_main_torna_solo_se_l_abbiamo_nascosta() {
+        assert_eq!(main_action(true, false, false, true), MainAction::Restore);
+    }
+
+    #[test]
+    fn il_cambio_di_gioco_non_sfarfalla() {
+        assert_eq!(main_action(true, true, false, true), MainAction::Keep);
     }
 
     #[test]

@@ -2,6 +2,7 @@ import { AnimatePresence } from "framer-motion";
 import { useStore } from "../../store/store";
 import AchievementToast from "../AchievementToast/AchievementToast";
 import GameStatusToast from "../GameStatusToast/GameStatusToast";
+import NoticeToast from "../NoticeToast/NoticeToast";
 import { ToastSettings } from "../../types";
 
 function getPositionStyle(settings: ToastSettings): React.CSSProperties {
@@ -61,16 +62,30 @@ function ToastQueue() {
           // Arrivi simultanei scaglionati; oltre il quarto il ritardo non cresce.
           const entryDelay = Math.min(index, 3) * 0.07;
 
-          return item.kind === "achievement" ? (
-            <AchievementToast
-              key={item.toastId}
-              title={item.data.title}
-              description={item.data.description}
-              points={item.data.points}
-              badge={item.data.badge}
-              entryDelay={entryDelay}
-            />
-          ) : (
+          if (item.kind === "achievement") {
+            return (
+              <AchievementToast
+                key={item.toastId}
+                title={item.data.title}
+                description={item.data.description}
+                points={item.data.points}
+                badge={item.data.badge}
+                entryDelay={entryDelay}
+              />
+            );
+          }
+
+          if (item.kind === "notice") {
+            return (
+              <NoticeToast
+                key={item.toastId}
+                hotkey={item.data.hotkey}
+                entryDelay={entryDelay}
+              />
+            );
+          }
+
+          return (
             <GameStatusToast
               key={item.toastId}
               game_id={item.data.game_id}

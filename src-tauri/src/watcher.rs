@@ -492,7 +492,6 @@ fn watch_log(
                         if is_new_game(active_status.as_ref(), id) {
                             active_status = None;
                             hide_overlay(&app);
-                            panel::set_active_game(&app, None);
                         }
                         pending_game_id = Some(id);
                         pending_hardcore = hardcore;
@@ -528,7 +527,6 @@ fn watch_log(
                         panel::set_active_game(
                             &app,
                             Some(ActiveGame {
-                                title: status.game_title.clone(),
                                 target: target.clone(),
                             }),
                         );
