@@ -21,7 +21,7 @@ function Sidebar({ active, onSelect }: SidebarProps) {
         />
         <div className="flex min-w-0 flex-col">
           <span className="font-display text-[15px] font-normal leading-none text-bar">
-            customRA
+            RAbuddy
           </span>
           <span className="mt-1 text-[11px] leading-tight text-fg-muted">
             Overlay RetroAchievements

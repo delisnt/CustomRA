@@ -67,10 +67,10 @@ installer NSIS in `src-tauri/target/release/bundle/nsis/`.
 
 `tauri.conf.json` attuale:
 
-- `productName`: `customRA`
+- `productName`: `RAbuddy`
 - `version`: `0.1.0`
-- `identifier`: `com.danie.customRA`
-- titolo finestra principale: `customRA`
+- `identifier`: `com.danie.rabuddy`
+- titolo finestra principale: `RAbuddy`
 - `bundle.targets`: `["nsis"]` (solo Windows; nessun bundle macOS/Linux)
 
 ## Rilascio
@@ -114,7 +114,7 @@ La versione è unica in tre posti e va aggiornata insieme: `package.json`,
 
 I log del backend vanno su stderr e su file: in sviluppo si vedono nel
 terminale di `tauri dev`, in produzione si aprono da **Impostazioni →
-Diagnostica → Apri cartella log** (`%LOCALAPPDATA%\com.danie.customRA\logs`).
+Diagnostica → Apri cartella log** (`%LOCALAPPDATA%\com.danie.rabuddy\logs`).
 
 ## Convenzioni del codice
 

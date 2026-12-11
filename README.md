@@ -1,4 +1,4 @@
-# customRA
+# RAbuddy
 
 Overlay desktop per RetroAchievements: legge il log dell'emulatore, intercetta
 sblocco achievement e caricamento gioco, e mostra un toast in stile PS4, PS5 o

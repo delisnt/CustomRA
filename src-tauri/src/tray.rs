@@ -4,7 +4,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
-const TRAY_ID: &str = "customra-tray";
+const TRAY_ID: &str = "rabuddy-tray";
 const MENU_SHOW: &str = "show";
 const MENU_QUIT: &str = "quit";
 
@@ -17,12 +17,12 @@ fn show_main_window(app: &AppHandle) {
 }
 
 pub(crate) fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, MENU_SHOW, "Mostra customRA", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, MENU_SHOW, "Mostra RAbuddy", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, MENU_QUIT, "Esci", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("customRA")
+        .tooltip("RAbuddy")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

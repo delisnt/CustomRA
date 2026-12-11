@@ -198,7 +198,7 @@ finisce su stderr e la chiave va re-inserita.
 ## API RetroAchievements
 
 Client HTTP condiviso (`OnceLock`) con timeout di 10 s e user agent
-`customRA/<versione>`. `throttle()` serializza le richieste con almeno 1
+`RAbuddy/<versione>`. `throttle()` serializza le richieste con almeno 1
 secondo tra una e l'altra, come chiede RetroAchievements.
 
 | Endpoint | Usato per | URL |
@@ -233,15 +233,18 @@ il toast mostrerebbe un'immagine rotta.
 0. Registra `tauri-plugin-single-instance` per primo: una seconda istanza porta
    in primo piano la finestra `main` invece di duplicare watcher e overlay.
 1. Inizializza il log su file nella cartella `app_log_dir` (su Windows
-   `%LOCALAPPDATA%\com.danie.customRA\logs`). Se fallisce, resta solo stderr:
+   `%LOCALAPPDATA%\com.danie.rabuddy\logs`). Se fallisce, resta solo stderr:
    il logging non deve impedire l'avvio.
-2. Legge `credentials.json`.
-3. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
+2. Migra una volta sola i dati della vecchia identità
+   `com.danie.customRA`, se la nuova cartella non contiene già credenziali,
+   impostazioni o emulatori.
+3. Legge `credentials.json`.
+4. Decifra la API key con DPAPI; se non c'è, migra l'eventuale chiave in chiaro
    delle versioni precedenti.
-4. Carica username e chiave in `AppState`.
-5. Configura l'overlay (click-through, fuori dalla taskbar, non focusable).
-6. Crea l'icona nella tray e il menu Mostra/Esci.
-7. Avvia i watcher.
+5. Carica username e chiave in `AppState`.
+6. Configura l'overlay (click-through, fuori dalla taskbar, non focusable).
+7. Crea l'icona nella tray e il menu Mostra/Esci.
+8. Avvia i watcher.
 
 Una configurazione illeggibile non blocca l'avvio: si riparte dai default.
 
@@ -249,8 +252,8 @@ Una configurazione illeggibile non blocca l'avvio: si riparte dai default.
 
 I moduli chiamano `log_line!` (definito in `logging.rs`) al posto di
 `eprintln!`: scrive su stderr e, se il file è inizializzato, anche su
-`customra.log` con timestamp locale. Oltre 5 MB il file viene ruotato in
-`customra.log.1`, anche durante una sessione lunga. Il comando
+`rabuddy.log` con timestamp locale. Oltre 5 MB il file viene ruotato in
+`rabuddy.log.1`, anche durante una sessione lunga. Il comando
 `open_log_folder` apre Esplora risorse sulla cartella del log selezionando il
 file.
 

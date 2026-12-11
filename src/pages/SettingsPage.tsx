@@ -39,7 +39,7 @@ function SettingsPage() {
 
       <SettingsSection
         title="Avvio"
-        description="Come si comporta customRA quando accendi il PC."
+        description="Come si comporta RAbuddy quando accendi il PC."
       >
         <StartupSettings />
       </SettingsSection>

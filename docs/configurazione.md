@@ -7,12 +7,12 @@ I file vivono nella cartella dati dell'app gestita da Tauri, su Windows
 tipicamente:
 
 ```
-%APPDATA%\com.danie.customRA\
+%APPDATA%\com.danie.rabuddy\
 ```
 
-(`com.danie.customRA` è l'`identifier` in `tauri.conf.json`.) Il log del
+(`com.danie.rabuddy` è l'`identifier` in `tauri.conf.json`.) Il log del
 backend sta invece nella cartella locale:
-`%LOCALAPPDATA%\com.danie.customRA\logs\`.
+`%LOCALAPPDATA%\com.danie.rabuddy\logs\`.
 
 ## credentials.json
 
@@ -110,9 +110,9 @@ forma di `Achievement`), così la Dashboard li mostra anche dopo un riavvio:
 }
 ```
 
-## logs\customra.log
+## logs\rabuddy.log
 
-Scritto dal backend. Oltre 5 MB viene ruotato in `customra.log.1`; si apre da
+Scritto dal backend. Oltre 5 MB viene ruotato in `rabuddy.log.1`; si apre da
 **Impostazioni → Diagnostica → Apri cartella log**.
 
 ## Variabili d'ambiente nei percorsi
