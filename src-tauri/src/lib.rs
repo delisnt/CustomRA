@@ -31,6 +31,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -44,6 +45,8 @@ pub fn run() {
             commands::delete_credentials,
             commands::verify_credentials,
             commands::get_credentials,
+            commands::get_user_stats,
+            commands::open_ra_profile,
             commands::save_emulators,
             commands::get_emulators,
             commands::detect_emulators,

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
 
@@ -11,6 +12,9 @@ pub(crate) const HISTORY_LIMIT: usize = 20;
 /// File in cui viene salvato lo storico degli achievement.
 pub(crate) const HISTORY_STORE: &str = "history.json";
 pub(crate) const HISTORY_KEY: &str = "achievements";
+/// Le statistiche del profilo cambiano lentamente: le teniamo in memoria per
+/// due minuti, così tornare sulla Dashboard non ripete tre chiamate all'API.
+pub(crate) const STATS_CACHE_TTL: Duration = Duration::from_secs(120);
 
 /// File in cui vivono le credenziali (API key cifrata + username).
 pub(crate) const CREDENTIALS_STORE: &str = "credentials.json";
@@ -28,6 +32,9 @@ pub struct Achievement {
     pub r#type: Option<String>,
     pub points: i32,
     pub badge: Option<String>,
+    /// Gioco in cui è stato sbloccato; vuoto per lo storico salvato prima.
+    #[serde(default)]
+    pub game_title: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -39,6 +46,46 @@ pub struct GameStatus {
     pub total: u32,
     /// La partita è in modalità hardcore (riga "hardcore enabled" del log).
     pub hardcore: bool,
+}
+
+/// Statistiche del profilo RetroAchievements mostrate dalla Dashboard.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct UserStats {
+    pub username: String,
+    /// URL dell'avatar del profilo (stringa vuota se assente).
+    pub avatar: String,
+    /// Secondi Unix dell'ultima lettura delle statistiche.
+    pub fetched_at: u64,
+    pub total_points: i64,
+    pub true_points: i64,
+    /// Posizione nella classifica generale, se l'utente è classificato.
+    pub rank: Option<u32>,
+    /// Quanti utenti entrano nella classifica.
+    pub total_ranked: Option<u32>,
+    /// Giochi con almeno un achievement sbloccato (totale dell'account).
+    pub games_played: u32,
+    /// Giochi con tutti gli achievement sbloccati (mastery/completion).
+    pub games_completed: u32,
+    /// Giochi portati a termine senza il 100%.
+    pub games_beaten: u32,
+    /// Gli ultimi giochi completati al 100%, dal più recente.
+    pub recent_completions: Vec<Completion>,
+}
+
+/// Un gioco completato al 100%, con la data del premio.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Completion {
+    pub title: String,
+    pub icon: String,
+    pub console_name: String,
+    /// Data ISO del premio (stringa vuota se assente).
+    pub awarded_at: String,
+}
+
+/// Statistiche in cache insieme all'istante in cui sono state lette.
+pub struct StatsCache {
+    pub at: Instant,
+    pub stats: UserStats,
 }
 
 /// Come agganciare la finestra dell'emulatore: per titolo (RetroArch, Dolphin)
@@ -124,6 +171,8 @@ pub struct AppState {
     pub watcher_statuses: Mutex<HashMap<String, WatcherStatus>>,
     /// Achievement sbloccati in questa sessione, dal piu' recente.
     pub history: Mutex<VecDeque<Achievement>>,
+    /// Ultime statistiche del profilo lette dalle API, con scadenza.
+    pub stats_cache: Mutex<Option<StatsCache>>,
 }
 
 /// Stato di un watcher, inviato alla Dashboard con l'evento `watcher-status`.

@@ -1,6 +1,6 @@
 //! Client e endpoint delle API RetroAchievements.
 
-use crate::state::Achievement;
+use crate::state::{Achievement, Completion, UserStats};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
@@ -40,6 +40,59 @@ struct RAUnlockResponse {
     #[serde(rename = "Achievement")]
     achievement: AchievementClean,
 }
+
+#[derive(Serialize, Deserialize, Clone)]
+struct UserSummaryResponse {
+    #[serde(rename = "User", default)]
+    user: String,
+    #[serde(rename = "UserPic", default)]
+    user_pic: String,
+    #[serde(rename = "TotalPoints", default)]
+    total_points: i64,
+    #[serde(rename = "TotalTruePoints", default)]
+    true_points: i64,
+    #[serde(rename = "Rank", default)]
+    rank: Option<u32>,
+    #[serde(rename = "TotalRanked", default)]
+    total_ranked: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct UserAwardsResponse {
+    #[serde(rename = "MasteryAwardsCount", default)]
+    mastery_awards: u32,
+    #[serde(rename = "CompletionAwardsCount", default)]
+    completion_awards: u32,
+    #[serde(rename = "BeatenHardcoreAwardsCount", default)]
+    beaten_hardcore_awards: u32,
+    #[serde(rename = "BeatenSoftcoreAwardsCount", default)]
+    beaten_softcore_awards: u32,
+    #[serde(rename = "VisibleUserAwards", default)]
+    visible_awards: Vec<Award>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Award {
+    #[serde(rename = "AwardType", default)]
+    award_type: String,
+    #[serde(rename = "AwardedAt", default)]
+    awarded_at: String,
+    #[serde(rename = "Title", default)]
+    title: String,
+    #[serde(rename = "ConsoleName", default)]
+    console_name: String,
+    #[serde(rename = "ImageIcon", default)]
+    image_icon: String,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct CompletionProgressResponse {
+    #[serde(rename = "Total", default)]
+    total: u32,
+}
+
+/// Quanti completamenti recenti mostra la Dashboard.
+const RECENT_COMPLETIONS_LIMIT: usize = 5;
 
 /// Client HTTP condiviso: il timeout evita che una rete lenta blocchi il thread
 /// del watcher dentro `block_on` (e quindi la lettura del log).
@@ -161,6 +214,7 @@ pub(crate) async fn get_achievement(
         r#type: full_data.achievement.r#type,
         points: full_data.achievement.points,
         badge: badge_url(full_data.achievement.badge),
+        game_title: String::new(),
     })
 }
 
@@ -173,4 +227,199 @@ pub(crate) async fn verify_credentials(api_key: &str, user: &str) -> Result<(), 
     );
     let _: serde_json::Value = get_json(&url).await?;
     Ok(())
+}
+
+/// Compone le statistiche della Dashboard da tre risposte API già lette.
+fn build_user_stats(
+    summary: UserSummaryResponse,
+    awards: UserAwardsResponse,
+    completion: CompletionProgressResponse,
+) -> UserStats {
+    let games_completed = awards.mastery_awards + awards.completion_awards;
+    let games_beaten = awards.beaten_hardcore_awards + awards.beaten_softcore_awards;
+
+    let mut recent_completions: Vec<Completion> = awards
+        .visible_awards
+        .into_iter()
+        .filter(|award| award.award_type == "Mastery/Completion" && !award.title.is_empty())
+        .map(|award| Completion {
+            title: award.title,
+            icon: if award.image_icon.is_empty() {
+                String::new()
+            } else {
+                format!("https://media.retroachievements.org{}", award.image_icon)
+            },
+            console_name: award.console_name,
+            awarded_at: award.awarded_at,
+        })
+        .collect();
+
+    // Gli award arrivano in ordine di visualizzazione, non di data.
+    recent_completions.sort_by(|a, b| b.awarded_at.cmp(&a.awarded_at));
+    recent_completions.truncate(RECENT_COMPLETIONS_LIMIT);
+
+    UserStats {
+        username: summary.user,
+        avatar: if summary.user_pic.is_empty() {
+            String::new()
+        } else {
+            format!("https://retroachievements.org{}", summary.user_pic)
+        },
+        fetched_at: 0,
+        total_points: summary.total_points,
+        true_points: summary.true_points,
+        rank: summary.rank,
+        total_ranked: summary.total_ranked,
+        games_played: completion.total,
+        games_completed,
+        games_beaten,
+        recent_completions,
+    }
+}
+
+/// Legge riepilogo, premi e progressi: tre richieste che `get_json` serializza
+/// con almeno un secondo di distanza, come chiede RetroAchievements.
+pub(crate) async fn get_user_stats(api_key: &str, user: &str) -> Result<UserStats, String> {
+    // Il profilo non espone il rank: il riepilogo sì. Chiediamo zero giochi e
+    // zero achievement recenti per non scaricare dati che non usiamo.
+    let summary: UserSummaryResponse = get_json(&format!(
+        "https://retroachievements.org/API/API_GetUserSummary.php?z={}&y={}&u={}&g=0&a=0",
+        user, api_key, user
+    ))
+    .await?;
+
+    let awards: UserAwardsResponse = get_json(&format!(
+        "https://retroachievements.org/API/API_GetUserAwards.php?z={}&y={}&u={}",
+        user, api_key, user
+    ))
+    .await?;
+
+    let completion: CompletionProgressResponse = get_json(&format!(
+        "https://retroachievements.org/API/API_GetUserCompletionProgress.php?z={}&y={}&u={}&c=1",
+        user, api_key, user
+    ))
+    .await?;
+
+    Ok(build_user_stats(summary, awards, completion))
+}
+
+#[cfg(test)]
+mod stats_tests {
+    use super::*;
+    use serde_json::{from_value, json};
+
+    fn summary() -> UserSummaryResponse {
+        from_value(json!({
+            "User": "danie",
+            "UserPic": "/UserPic/danie.png",
+            "TotalPoints": 1234,
+            "TotalTruePoints": 5678,
+            "Rank": 4616,
+            "TotalRanked": 45654
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn compone_rank_completati_e_ultimi_completamenti() {
+        let awards: UserAwardsResponse = from_value(json!({
+            "MasteryAwardsCount": 23,
+            "CompletionAwardsCount": 2,
+            "BeatenHardcoreAwardsCount": 40,
+            "BeatenSoftcoreAwardsCount": 1,
+            "VisibleUserAwards": [
+                {
+                    "AwardType": "Mastery/Completion",
+                    "AwardedAt": "2026-01-02T00:00:00+00:00",
+                    "Title": "Chrono Trigger",
+                    "ConsoleName": "SNES",
+                    "ImageIcon": "/Images/1.png"
+                },
+                {
+                    "AwardType": "Game Beaten",
+                    "AwardedAt": "2026-02-01T00:00:00+00:00",
+                    "Title": "Sonic",
+                    "ConsoleName": "Mega Drive",
+                    "ImageIcon": "/Images/2.png"
+                },
+                {
+                    "AwardType": "Mastery/Completion",
+                    "AwardedAt": "2026-03-01T00:00:00+00:00",
+                    "Title": "Super Metroid",
+                    "ConsoleName": "SNES",
+                    "ImageIcon": "/Images/3.png"
+                }
+            ]
+        }))
+        .unwrap();
+
+        let completion: CompletionProgressResponse = from_value(json!({ "Total": 187 })).unwrap();
+
+        let stats = build_user_stats(summary(), awards, completion);
+
+        assert_eq!(stats.username, "danie");
+        assert_eq!(
+            stats.avatar,
+            "https://retroachievements.org/UserPic/danie.png"
+        );
+        assert_eq!(stats.total_points, 1234);
+        assert_eq!(stats.true_points, 5678);
+        assert_eq!(stats.rank, Some(4616));
+        assert_eq!(stats.total_ranked, Some(45654));
+        assert_eq!(stats.games_played, 187);
+        assert_eq!(stats.games_completed, 25);
+        assert_eq!(stats.games_beaten, 41);
+
+        // Solo i premi di completamento, dal più recente.
+        assert_eq!(stats.recent_completions.len(), 2);
+        assert_eq!(stats.recent_completions[0].title, "Super Metroid");
+        assert_eq!(stats.recent_completions[1].title, "Chrono Trigger");
+        assert_eq!(stats.recent_completions[1].console_name, "SNES");
+        assert_eq!(
+            stats.recent_completions[1].awarded_at,
+            "2026-01-02T00:00:00+00:00"
+        );
+        assert_eq!(
+            stats.recent_completions[1].icon,
+            "https://media.retroachievements.org/Images/1.png"
+        );
+    }
+
+    #[test]
+    fn tengo_solo_i_cinque_completamenti_piu_recenti() {
+        let awards: Vec<serde_json::Value> = (1..=6)
+            .map(|id| {
+                json!({
+                    "AwardType": "Mastery/Completion",
+                    "AwardedAt": format!("2026-01-0{}T00:00:00+00:00", id),
+                    "Title": format!("Gioco {}", id),
+                    "ImageIcon": "/Images/x.png"
+                })
+            })
+            .collect();
+
+        let awards: UserAwardsResponse =
+            from_value(json!({ "VisibleUserAwards": awards })).unwrap();
+        let stats = build_user_stats(
+            summary(),
+            awards,
+            from_value(json!({ "Total": 6 })).unwrap(),
+        );
+
+        assert_eq!(stats.recent_completions.len(), 5);
+        assert_eq!(stats.recent_completions[0].title, "Gioco 6");
+        assert_eq!(stats.recent_completions[4].title, "Gioco 2");
+    }
+
+    #[test]
+    fn un_utente_non_classificato_non_ha_rank() {
+        let profilo: UserSummaryResponse = from_value(json!({ "User": "nuovo" })).unwrap();
+        let awards: UserAwardsResponse = from_value(json!({})).unwrap();
+
+        let stats = build_user_stats(profilo, awards, from_value(json!({ "Total": 0 })).unwrap());
+
+        assert_eq!(stats.rank, None);
+        assert_eq!(stats.total_ranked, None);
+        assert!(stats.recent_completions.is_empty());
+    }
 }

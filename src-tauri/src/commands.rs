@@ -5,11 +5,14 @@ use crate::overlay::show_overlay;
 use crate::retroachievements::verify_credentials as verify_ra_credentials;
 use crate::secret;
 use crate::state::{
-    remember_achievement, Achievement, AppState, EmulatorConfig, GameStatus, WatcherStatus,
-    WindowTarget, API_KEY_ENC, CREDENTIALS_STORE, LEGACY_API_KEY, USERNAME_KEY,
+    remember_achievement, Achievement, AppState, EmulatorConfig, GameStatus, StatsCache, UserStats,
+    WatcherStatus, WindowTarget, API_KEY_ENC, CREDENTIALS_STORE, LEGACY_API_KEY, STATS_CACHE_TTL,
+    USERNAME_KEY,
 };
 use serde::Serialize;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_store::StoreExt;
 
 #[tauri::command]
@@ -46,6 +49,9 @@ pub fn save_credentials(
     }
     *state.username.lock().unwrap() = Some(username);
 
+    // Credenziali diverse significano statistiche diverse.
+    *state.stats_cache.lock().unwrap() = None;
+
     Ok(())
 }
 
@@ -69,6 +75,7 @@ pub fn delete_credentials(app: AppHandle, state: tauri::State<AppState>) -> Resu
 
     *state.api_key.lock().unwrap() = None;
     *state.username.lock().unwrap() = None;
+    *state.stats_cache.lock().unwrap() = None;
 
     Ok(())
 }
@@ -114,6 +121,66 @@ pub async fn verify_credentials(
     verify_ra_credentials(&key, &username)
         .await
         .map_err(|e| format!("Credenziali non valide: {}", e))
+}
+
+/// Statistiche del profilo RetroAchievements per la Dashboard. Usa una cache in
+/// memoria di due minuti; `force` la salta quando l'utente preme "Aggiorna".
+#[tauri::command]
+pub async fn get_user_stats(
+    state: tauri::State<'_, AppState>,
+    force: bool,
+) -> Result<UserStats, String> {
+    let (api_key, username) = {
+        let api_key = state.api_key.lock().unwrap().clone().unwrap_or_default();
+        let username = state.username.lock().unwrap().clone().unwrap_or_default();
+        (api_key, username)
+    };
+
+    if api_key.is_empty() || username.is_empty() {
+        return Err("Credenziali RetroAchievements non configurate.".into());
+    }
+
+    if !force {
+        let cached = {
+            let cache = state.stats_cache.lock().unwrap();
+            cache
+                .as_ref()
+                .filter(|entry| entry.at.elapsed() < STATS_CACHE_TTL)
+                .map(|entry| entry.stats.clone())
+        };
+        if let Some(stats) = cached {
+            return Ok(stats);
+        }
+    }
+
+    let mut stats = crate::retroachievements::get_user_stats(&api_key, &username).await?;
+    // La cache conserva l'istante della lettura: la Dashboard mostra l'ora vera.
+    stats.fetched_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+
+    *state.stats_cache.lock().unwrap() = Some(StatsCache {
+        at: Instant::now(),
+        stats: stats.clone(),
+    });
+
+    Ok(stats)
+}
+
+/// Apre il profilo RetroAchievements dell'utente salvato nel browser di sistema.
+#[tauri::command]
+pub fn open_ra_profile(app: AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
+    let username = state.username.lock().unwrap().clone().unwrap_or_default();
+    let username = username.trim();
+    if username.is_empty() {
+        return Err("Username RetroAchievements non configurato.".into());
+    }
+
+    let url = format!("https://retroachievements.org/user/{}", username);
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

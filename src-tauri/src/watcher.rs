@@ -553,7 +553,12 @@ fn watch_log(
 
                             if !api_key.is_empty() && !username.is_empty() {
                                 match rt.block_on(get_achievement(id, &api_key, &username)) {
-                                    Ok(result) => {
+                                    Ok(mut result) => {
+                                        // Il gioco corrente è la fonte del titolo: l'API
+                                        // dell'achievement non lo restituisce.
+                                        if let Some(status) = active_status.as_ref() {
+                                            result.game_title = status.game_title.clone();
+                                        }
                                         remember_achievement(&app, &result, true);
                                         let _ = app.emit("achievement-sent", result);
                                     }
