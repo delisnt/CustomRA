@@ -39,6 +39,18 @@ describe("useOverlayNotice", () => {
     });
   });
 
+  it("mostra la combo personalizzata in forma leggibile", () => {
+    renderHook(() => useOverlayNotice());
+
+    act(() => {
+      listeners.get("overlay-mode")?.({ payload: "Ctrl+Shift+KeyP" });
+    });
+
+    expect(useStore.getState().queue[0].data).toMatchObject({
+      text: "Premi Ctrl+Shift+P per aprire il pannello",
+    });
+  });
+
   it("invita a passare a finestra senza bordi se il pannello è bloccato", () => {
     renderHook(() => useOverlayNotice());
 

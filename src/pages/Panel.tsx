@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { GameStatus } from "../types";
+import { formatShortcut } from "../utils/shortcut";
 
 /**
  * Guscio del pannello: la finestra è trasparente e copre l'emulatore, quindi
@@ -10,6 +11,7 @@ import { GameStatus } from "../types";
  */
 function Panel() {
   const [game, setGame] = useState<GameStatus | null>(null);
+  const [shortcut, setShortcut] = useState("F10");
 
   // Il pannello nasce all'avvio dell'app, nascosto: segue gli stessi eventi
   // dell'overlay per sapere quale gioco è in corso.
@@ -22,6 +24,20 @@ function Panel() {
       void loaded.then((unlisten) => unlisten());
       void unloaded.then((unlisten) => unlisten());
     };
+  }, []);
+
+  // La combo si cambia dalle Impostazioni mentre il pannello è nascosto: la
+  // rileggo a ogni apertura così il suggerimento non resta indietro.
+  useEffect(() => {
+    const refresh = () =>
+      void invoke<string>("get_panel_shortcut")
+        .then(setShortcut)
+        .catch(() => {});
+    refresh();
+    const visibility = listen<boolean>("panel-visibility", (event) => {
+      if (event.payload) refresh();
+    });
+    return () => void visibility.then((unlisten) => unlisten());
   }, []);
 
   // Esc chiude e restituisce il focus all'emulatore (lo fa il backend).
@@ -55,7 +71,7 @@ function Panel() {
           </p>
         )}
         <p className="mt-4 text-xs text-fg-muted">
-          Premi Esc o F10 per tornare al gioco.
+          Premi Esc o {formatShortcut(shortcut)} per tornare al gioco.
         </p>
       </section>
     </div>

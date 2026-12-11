@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useStore } from "../store/store";
+import { formatShortcut } from "../utils/shortcut";
 
 /**
  * Avvisi del backend che diventano toast nell'overlay:
@@ -19,7 +20,7 @@ export function useOverlayNotice() {
         toastId: crypto.randomUUID(),
         data: {
           title: "RAbuddy è passato in overlay",
-          text: `Premi ${event.payload} per aprire il pannello`,
+          text: `Premi ${formatShortcut(event.payload)} per aprire il pannello`,
         },
       });
     });

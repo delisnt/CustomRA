@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { formatShortcut, shortcutFromEvent } from "../../utils/shortcut";
 
 function PanelSettings() {
   const [autoOpen, setAutoOpen] = useState<boolean | null>(null);
+  const [shortcut, setShortcut] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -12,7 +15,48 @@ function PanelSettings() {
         console.error("Lettura apertura automatica fallita:", err);
         setError("Impossibile leggere l'impostazione del pannello.");
       });
+    invoke<string>("get_panel_shortcut")
+      .then(setShortcut)
+      .catch((err) => {
+        console.error("Lettura combo del pannello fallita:", err);
+        setError("Impossibile leggere la combinazione del pannello.");
+      });
   }, []);
+
+  // Durante la cattura il prossimo tasto (con i modificatori premuti) diventa
+  // la combo; Esc annulla. Il listener è in fase di cattura per non far
+  // arrivare il tasto ad altri gestori.
+  useEffect(() => {
+    if (!capturing) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (event.code === "Escape") {
+        setCapturing(false);
+        return;
+      }
+      const next = shortcutFromEvent(event);
+      if (!next) return;
+
+      setCapturing(false);
+      setError(null);
+      invoke<string>("set_panel_shortcut", { shortcut: next })
+        .then(setShortcut)
+        .catch((err) => {
+          console.error("Modifica combo del pannello fallita:", err);
+          setError(
+            typeof err === "string" && err
+              ? err
+              : "Impossibile salvare la combinazione del pannello.",
+          );
+        });
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [capturing]);
 
   const toggle = async (value: boolean) => {
     setError(null);
@@ -26,12 +70,40 @@ function PanelSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="max-w-md text-sm leading-relaxed text-fg-muted">
-        Con un gioco in corso il pannello si apre con F10. Non compare sopra un
-        gioco a schermo intero esclusivo: serve la modalità a finestra senza
-        bordi.
-      </p>
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-4">
+        <span className="flex flex-col gap-1">
+          <span className="text-sm font-medium">
+            Combinazione per aprire il pannello
+          </span>
+          <span className="max-w-md text-xs leading-relaxed text-fg-muted">
+            Un tasto F oppure una combinazione con Ctrl, Alt o Maiusc. Il
+            pannello non compare sopra un gioco a schermo intero esclusivo:
+            serve la modalità a finestra senza bordi.
+          </span>
+        </span>
+
+        <span className="flex shrink-0 items-center gap-2">
+          <kbd className="rounded border border-ink-600 bg-ink-800 px-2 py-1 font-mono text-xs">
+            {capturing
+              ? "Premi i tasti…"
+              : shortcut
+                ? formatShortcut(shortcut)
+                : "…"}
+          </kbd>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={shortcut === null}
+            onClick={() => {
+              setError(null);
+              setCapturing((value) => !value);
+            }}
+          >
+            {capturing ? "Annulla" : "Cambia"}
+          </button>
+        </span>
+      </div>
 
       <label className="flex items-center justify-between gap-4">
         <span className="flex flex-col gap-1">

@@ -77,7 +77,7 @@ sostituisce la finestra principale dell'app: la main si nasconde e il pannello
 diventa l'interfaccia con cui si consultano gioco e obiettivi. La finestra dei
 toast resta indipendente.
 
-- [x] **Combo globale e finestra a pannello** (M, P1, fatto; la combo F10 non è ancora configurabile)
+- [x] **Combo globale e finestra a pannello** (M, P1, fatto)
   Finestra propria, trasparente e a schermo intero, nascosta finché non si preme
   la combo (configurabile; default `F10`, `Shift+Tab` solo se non collide con
   l'emulatore). All'apertura: `ignore_cursor_events(false)`, focus e sempre in

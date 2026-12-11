@@ -2,7 +2,7 @@
 //! prende il focus e lo restituisce al gioco quando si chiude.
 
 use crate::logging::log_line;
-use crate::state::{ActiveGame, AppState, PANEL_AUTO_OPEN_KEY, PANEL_STORE};
+use crate::state::{ActiveGame, AppState, PANEL_AUTO_OPEN_KEY, PANEL_SHORTCUT_KEY, PANEL_STORE};
 use crate::win32::{
     find_target_window, focus_window, get_client_rect_for_target, is_exclusive_fullscreen,
     is_target_foreground,
@@ -15,7 +15,7 @@ use tauri_plugin_store::StoreExt;
 /// Label della finestra pannello.
 pub(crate) const PANEL_WINDOW: &str = "panel";
 /// Combo di default per aprire e chiudere il pannello.
-pub(crate) const PANEL_SHORTCUT: &str = "F10";
+pub(crate) const DEFAULT_PANEL_SHORTCUT: &str = "F10";
 /// Evento verso il frontend del pannello quando si apre o si chiude.
 const PANEL_VISIBILITY_EVENT: &str = "panel-visibility";
 /// Evento verso l'overlay quando la finestra principale cede il posto al
@@ -100,33 +100,109 @@ pub(crate) fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
+/// Controlla che la combo sia usabile come scorciatoia globale. Un tasto da
+/// solo (una lettera, Esc, Invio) intercetterebbe quel tasto in tutto Windows:
+/// senza modificatori sono ammessi solo i tasti funzione.
+fn validate_shortcut(text: &str) -> Result<Shortcut, String> {
+    let shortcut = text
+        .trim()
+        .parse::<Shortcut>()
+        .map_err(|_| format!("Combinazione non riconosciuta: {}", text))?;
+    let key = format!("{:?}", shortcut.key);
+    let is_function_key = key
+        .strip_prefix('F')
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    if shortcut.mods.is_empty() && !is_function_key {
+        return Err("Serve almeno un modificatore (Ctrl, Alt, Maiusc) oppure un tasto F.".into());
+    }
+    Ok(shortcut)
+}
+
+/// Registra la combo salvata. Se un'altra app l'ha già presa, l'app parte lo
+/// stesso: la combo si cambia dalle Impostazioni.
 pub(crate) fn register_shortcut(app: &AppHandle) {
-    match PANEL_SHORTCUT.parse::<Shortcut>() {
+    let text = app
+        .state::<AppState>()
+        .panel_shortcut
+        .lock()
+        .unwrap()
+        .clone();
+    match validate_shortcut(&text) {
         Ok(shortcut) => {
             if let Err(e) = app.global_shortcut().register(shortcut) {
-                // Combo già presa da un'altra app: l'app funziona lo stesso.
-                log_line!(
-                    "Combo del pannello ({}) non registrata: {}",
-                    PANEL_SHORTCUT,
-                    e
-                );
+                log_line!("Combo del pannello ({}) non registrata: {}", text, e);
             }
         }
         Err(e) => log_line!("Combo del pannello non valida: {}", e),
     }
 }
 
-/// Legge la preferenza di apertura automatica salvata (default: spenta).
-pub(crate) fn load_preferences(app: &AppHandle) {
-    let enabled = app
+/// Combo corrente, come testo (es. `F10` o `Ctrl+Shift+KeyP`).
+pub(crate) fn current_shortcut(app: &AppHandle) -> String {
+    app.state::<AppState>()
+        .panel_shortcut
+        .lock()
+        .unwrap()
+        .clone()
+}
+
+/// Cambia la combo: la nuova va registrata prima di lasciare la vecchia, così
+/// se è già occupata da un'altra app resta quella di prima e l'errore torna
+/// alla UI. Solo a registrazione riuscita viene salvata.
+pub(crate) fn set_shortcut(app: &AppHandle, text: &str) -> Result<String, String> {
+    let new = validate_shortcut(text)?;
+    let new_text = text.trim().to_string();
+    let old_text = current_shortcut(app);
+    let old = validate_shortcut(&old_text).ok();
+
+    if old.as_ref() == Some(&new) {
+        return Ok(new_text);
+    }
+
+    let shortcuts = app.global_shortcut();
+    shortcuts
+        .register(new)
+        .map_err(|_| "Combinazione già in uso da un'altra applicazione.".to_string())?;
+
+    let saved = app
         .store(PANEL_STORE)
-        .ok()
+        .map_err(|e| e.to_string())
+        .and_then(|store| {
+            store.set(PANEL_SHORTCUT_KEY, serde_json::json!(new_text));
+            store.save().map_err(|e| e.to_string())
+        });
+    if let Err(e) = saved {
+        // Salvataggio fallito: si torna alla combo precedente.
+        let _ = shortcuts.unregister(new);
+        return Err(e);
+    }
+
+    if let Some(old) = old {
+        let _ = shortcuts.unregister(old);
+    }
+    *app.state::<AppState>().panel_shortcut.lock().unwrap() = new_text.clone();
+    Ok(new_text)
+}
+
+/// Legge le preferenze salvate: apertura automatica (default: spenta) e combo
+/// (default `F10`, anche se quella salvata non è più valida).
+pub(crate) fn load_preferences(app: &AppHandle) {
+    let store = app.store(PANEL_STORE).ok();
+    let enabled = store
+        .as_ref()
         .and_then(|store| store.get(PANEL_AUTO_OPEN_KEY))
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
-    app.state::<AppState>()
-        .panel_auto_open
-        .store(enabled, Ordering::Relaxed);
+    let shortcut = store
+        .as_ref()
+        .and_then(|store| store.get(PANEL_SHORTCUT_KEY))
+        .and_then(|value| value.as_str().map(String::from))
+        .filter(|text| validate_shortcut(text).is_ok())
+        .unwrap_or_else(|| DEFAULT_PANEL_SHORTCUT.to_string());
+
+    let state = app.state::<AppState>();
+    state.panel_auto_open.store(enabled, Ordering::Relaxed);
+    *state.panel_shortcut.lock().unwrap() = shortcut;
 }
 
 /// Salva la preferenza: se il salvataggio fallisce l'errore torna alla UI e il
@@ -186,7 +262,7 @@ pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
                 let _ = window.hide();
                 *state.main_hidden_by_game.lock().unwrap() = true;
                 // Avvisa l'utente (toast nell'overlay) di dove è finita la finestra.
-                let _ = app.emit(OVERLAY_MODE_EVENT, PANEL_SHORTCUT);
+                let _ = app.emit(OVERLAY_MODE_EVENT, current_shortcut(app));
             }
         }
         MainAction::Restore => {
@@ -317,6 +393,24 @@ pub(crate) fn close(app: &AppHandle, restore_focus: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accetta_tasti_funzione_e_combo_con_modificatori() {
+        assert!(validate_shortcut("F10").is_ok());
+        assert!(validate_shortcut("Ctrl+Shift+KeyP").is_ok());
+        assert!(validate_shortcut("Alt+Digit1").is_ok());
+    }
+
+    #[test]
+    fn rifiuta_tasti_da_soli_e_testo_non_valido() {
+        // Intercetterebbero il tasto in tutto Windows.
+        assert!(validate_shortcut("KeyA").is_err());
+        assert!(validate_shortcut("Escape").is_err());
+        assert!(validate_shortcut("Space").is_err());
+        assert!(validate_shortcut("").is_err());
+        assert!(validate_shortcut("Ctrl+").is_err());
+        assert!(validate_shortcut("non una combo").is_err());
+    }
 
     #[test]
     fn senza_gioco_la_combo_non_apre_nulla() {

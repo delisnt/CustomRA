@@ -60,7 +60,9 @@ pub fn run() {
             commands::open_log_folder,
             commands::close_panel,
             commands::get_panel_auto_open,
-            commands::set_panel_auto_open
+            commands::set_panel_auto_open,
+            commands::get_panel_shortcut,
+            commands::set_panel_shortcut
         ])
         // Chiudere la finestra la nasconde soltanto: l'app resta nella tray e
         // continua a seguire i log. Per uscire c'è la voce "Esci".

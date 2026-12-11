@@ -47,7 +47,7 @@ function SettingsPage() {
 
       <SettingsSection
         title="Pannello di gioco"
-        description="La schermata che si apre sopra l'emulatore con F10."
+        description="La schermata che si apre sopra l'emulatore con una combinazione di tasti."
       >
         <PanelSettings />
       </SettingsSection>

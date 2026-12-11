@@ -277,6 +277,18 @@ pub fn get_panel_auto_open(state: tauri::State<AppState>) -> bool {
         .load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Combo che apre il pannello, come testo (es. `F10`).
+#[tauri::command]
+pub fn get_panel_shortcut(app: AppHandle) -> String {
+    crate::panel::current_shortcut(&app)
+}
+
+/// Cambia la combo; l'errore (combo non valida o già occupata) torna alla UI.
+#[tauri::command]
+pub fn set_panel_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
+    crate::panel::set_shortcut(&app, &shortcut)
+}
+
 #[tauri::command]
 pub fn set_panel_auto_open(app: AppHandle, enabled: bool) -> Result<(), String> {
     crate::panel::set_auto_open(&app, enabled)
