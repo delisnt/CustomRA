@@ -13,6 +13,9 @@ pub(crate) const PANEL_WINDOW: &str = "panel";
 pub(crate) const PANEL_SHORTCUT: &str = "F10";
 /// Evento verso il frontend del pannello quando si apre o si chiude.
 const PANEL_VISIBILITY_EVENT: &str = "panel-visibility";
+/// Evento verso l'overlay quando la finestra principale cede il posto al
+/// pannello: il payload è la combo da mostrare nell'avviso.
+const OVERLAY_MODE_EVENT: &str = "overlay-mode";
 
 /// Cosa fare quando si preme la combo.
 #[derive(Debug, PartialEq)]
@@ -102,6 +105,8 @@ pub(crate) fn set_active_game(app: &AppHandle, game: Option<ActiveGame>) {
             if let Some(window) = &main {
                 let _ = window.hide();
                 *state.main_hidden_by_game.lock().unwrap() = true;
+                // Avvisa l'utente (toast nell'overlay) di dove è finita la finestra.
+                let _ = app.emit(OVERLAY_MODE_EVENT, PANEL_SHORTCUT);
             }
         }
         MainAction::Restore => {
