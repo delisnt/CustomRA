@@ -7,8 +7,8 @@ use crate::overlay::{hide_overlay, sync_overlay_position};
 use crate::panel;
 use crate::retroachievements::{get_achievement, get_game_progress};
 use crate::state::{
-    current_credentials, remember_achievement, ActiveGame, AppState, GameStatus, WatcherStatus,
-    WindowTarget,
+    begin_game_card, clear_game_card, current_credentials, record_unlock, remember_achievement,
+    ActiveGame, AppState, GameStatus, MissingAchievement, WatcherStatus, WindowTarget,
 };
 use std::collections::VecDeque;
 use std::fs::File;
@@ -71,6 +71,10 @@ fn emit_watcher_status(
 /// altrimenti continuerebbe a mostrare l'ultimo gioco come se fosse in corso.
 fn unload_game(app: &AppHandle) {
     hide_overlay(app);
+    clear_game_card(app);
+    // Le notifiche silenziate per questo gioco tornano attive (il frontend lo
+    // legge dall'evento).
+    let _ = app.emit("notifications-muted", false);
     panel::set_active_game(app, None);
     let _ = app.emit(GAME_UNLOADED_EVENT, ());
 }
@@ -315,15 +319,20 @@ fn load_game_status(
     log_path: &str,
     game_id: u32,
     hardcore: bool,
-) -> GameStatus {
+) -> (GameStatus, Vec<MissingAchievement>) {
     let (api_key, username) = current_credentials(app);
-    let fallback = || GameStatus {
-        game_id,
-        game_title: format!("Game {}", game_id),
-        game_icon: String::new(),
-        unlocked: 0,
-        total: 0,
-        hardcore,
+    let fallback = || {
+        (
+            GameStatus {
+                game_id,
+                game_title: format!("Game {}", game_id),
+                game_icon: String::new(),
+                unlocked: 0,
+                total: 0,
+                hardcore,
+            },
+            Vec::new(),
+        )
     };
 
     if api_key.is_empty() || username.is_empty() {
@@ -340,14 +349,17 @@ fn load_game_status(
     }
 
     match rt.block_on(get_game_progress(game_id, &api_key, &username)) {
-        Ok((game_title, game_icon, unlocked, total)) => GameStatus {
-            game_id,
-            game_title,
-            game_icon,
-            unlocked,
-            total,
-            hardcore,
-        },
+        Ok(progress) => (
+            GameStatus {
+                game_id,
+                game_title: progress.title,
+                game_icon: progress.icon,
+                unlocked: progress.unlocked,
+                total: progress.total,
+                hardcore,
+            },
+            progress.missing,
+        ),
         Err(e) => {
             log_line!("Errore recupero progresso gioco: {}", e);
             emit_watcher_status(
@@ -513,7 +525,7 @@ fn watch_log(
                     if let Some(game_id) = pending_game_id.take() {
                         let hardcore = pending_hardcore;
                         pending_hardcore = false;
-                        let status = load_game_status(
+                        let (status, missing) = load_game_status(
                             &app,
                             rt,
                             &emulator_id,
@@ -530,6 +542,7 @@ fn watch_log(
                                 target: target.clone(),
                             }),
                         );
+                        begin_game_card(&app, status.clone(), missing);
                         let _ = app.emit(GAME_LOADED_EVENT, status.clone());
                         active_status = Some(status);
                     }
@@ -548,6 +561,7 @@ fn watch_log(
                             // dettagli dovesse fallire.
                             let completed_status = if let Some(status) = active_status.as_mut() {
                                 let incremented = increment_unlocked(status);
+                                record_unlock(&app, id as i32, status);
                                 let _ = app.emit(GAME_PROGRESS_EVENT, status.clone());
                                 if incremented && is_game_completed(status) {
                                     Some(status.clone())

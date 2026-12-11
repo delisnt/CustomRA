@@ -62,7 +62,10 @@ pub fn run() {
             commands::get_panel_auto_open,
             commands::set_panel_auto_open,
             commands::get_panel_shortcut,
-            commands::set_panel_shortcut
+            commands::set_panel_shortcut,
+            commands::get_game_card,
+            commands::get_notifications_muted,
+            commands::set_notifications_muted
         ])
         // Chiudere la finestra la nasconde soltanto: l'app resta nella tray e
         // continua a seguire i log. Per uscire c'è la voce "Esci".
