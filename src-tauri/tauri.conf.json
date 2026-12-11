@@ -39,7 +39,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "publisher": "RAbuddy",
+    "publisher": "delisnt",
     "licenseFile": "../LICENSE",
     "icon": [
       "icons/32x32.png",
