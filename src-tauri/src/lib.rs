@@ -31,10 +31,7 @@ pub fn run() {
         // Deve essere il primo plugin: blocca la seconda istanza prima che
         // partano watcher e overlay duplicati.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            panel::show_app(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())

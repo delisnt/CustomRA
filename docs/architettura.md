@@ -40,6 +40,9 @@ riporta in primo piano la finestra `main` e termina.
 
 L'icona nella **tray** offre "Mostra RAbuddy" e "Esci". Chiudere la finestra
 principale la nasconde soltanto: l'app resta in background a seguire i log.
+Con un gioco in corso la finestra principale lascia il posto al pannello (F10):
+si nasconde all'avvio del gioco e torna a fine gioco solo se era visibile prima;
+"Mostra RAbuddy" apre il pannello invece della principale.
 L'avvio con Windows si attiva da **Impostazioni → Avvio**
 (`tauri-plugin-autostart`).
 

@@ -1,20 +1,12 @@
-//! Icona nella tray: riapre la finestra principale o chiude l'app.
+//! Icona nella tray: riapre l'app (pannello o finestra principale) o la chiude.
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 const TRAY_ID: &str = "rabuddy-tray";
 const MENU_SHOW: &str = "show";
 const MENU_QUIT: &str = "quit";
-
-fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-}
 
 pub(crate) fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, MENU_SHOW, "Mostra RAbuddy", true, None::<&str>)?;
@@ -26,7 +18,7 @@ pub(crate) fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            MENU_SHOW => show_main_window(app),
+            MENU_SHOW => crate::panel::show_app(app),
             MENU_QUIT => app.exit(0),
             _ => {}
         })
@@ -37,7 +29,7 @@ pub(crate) fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                show_main_window(tray.app_handle());
+                crate::panel::show_app(tray.app_handle());
             }
         });
 

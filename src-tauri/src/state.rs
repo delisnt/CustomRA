@@ -159,10 +159,9 @@ fn default_kind() -> String {
 }
 
 /// Il gioco in corso, come lo vede il pannello: serve a sapere se c'è qualcosa
-/// da mostrare e a quale finestra restituire il focus alla chiusura.
+/// da mostrare e a quale finestra agganciarsi e restituire il focus.
 #[derive(Clone)]
 pub struct ActiveGame {
-    pub title: String,
     pub target: WindowTarget,
 }
 
@@ -170,6 +169,10 @@ pub struct ActiveGame {
 pub struct AppState {
     /// Gioco agganciato in questo momento (`None` se non ce n'è).
     pub active_game: Mutex<Option<ActiveGame>>,
+    /// La finestra principale è stata nascosta perché è partito un gioco: alla
+    /// fine del gioco torna solo se era stata lei a sparire (se l'app era in
+    /// tray, resta in tray).
+    pub main_hidden_by_game: Mutex<bool>,
     /// Finestra dell'emulatore a cui ridare il focus quando il pannello si
     /// chiude; `Some` solo mentre il pannello è aperto.
     pub panel_return_focus: Mutex<Option<isize>>,
