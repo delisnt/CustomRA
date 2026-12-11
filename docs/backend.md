@@ -1,8 +1,8 @@
 # Backend (Rust)
 
 Il backend sta in `src-tauri/src/` (la `main.rs` chiama solo
-`customr_lib::run()`). Il crate si chiama `customr`, la libreria
-`customr_lib`.
+`rabuddy_lib::run()`). Il crate si chiama `rabuddy`, la libreria
+`rabuddy_lib`.
 
 ## Panoramica
 
@@ -36,6 +36,13 @@ pub struct AppState {
     pub watcher_statuses: Mutex<HashMap<String, WatcherStatus>>,
     pub history: Mutex<VecDeque<Achievement>>,
     pub stats_cache: Mutex<Option<StatsCache>>,
+    pub panel_auto_open: AtomicBool,
+    pub panel_shortcut: Mutex<String>,
+    pub game_card: Mutex<Option<GameCard>>,
+    pub notifications_muted: AtomicBool,
+    pub active_game: Mutex<Option<ActiveGame>>,
+    pub main_hidden_by_game: Mutex<bool>,
+    pub panel_return_focus: Mutex<Option<isize>>,
 }
 ```
 
@@ -52,6 +59,19 @@ pub struct AppState {
 - `stats_cache`: ultime statistiche del profilo RetroAchievements, con l'istante
   della lettura. Scade dopo 120 secondi; `get_user_stats` può ignorarla con
   `force: true` (pulsante **Aggiorna** della Dashboard).
+
+- `panel_auto_open` / `panel_shortcut`: preferenze del pannello, caricate da
+  `panel.json` all'avvio (vedi [configurazione.md](configurazione.md)).
+- `game_card`: scheda del gioco corrente (stato, obiettivi mancanti, inizio
+  sessione, sblocchi). Creata al caricamento del gioco, aggiornata a ogni
+  sblocco, azzerata a fine gioco.
+- `notifications_muted`: toast silenziati dal pannello; torna `false` a fine
+  gioco.
+- `active_game`: gioco agganciato (il bersaglio della finestra), usato per
+  aprire il pannello e ridare il focus.
+- `main_hidden_by_game`: la finestra principale è stata nascosta dal gioco, e
+  quindi a fine gioco va ripristinata.
+- `panel_return_focus`: handle dell'emulatore mentre il pannello è aperto.
 
 ## Comandi Tauri
 
@@ -72,6 +92,12 @@ Registrati in `invoke_handler`:
 | `get_watcher_statuses` | — | `WatcherStatus[]` | Ultimo stato noto di ogni watcher, per la Dashboard al montaggio. |
 | `get_achievement_history` | — | `Achievement[]` | Storico in memoria degli achievement sbloccati (max 20, dal più recente). |
 | `open_log_folder` | — | `()` | Apre Esplora risorse sulla cartella del log, selezionando il file. |
+| `get_panel_shortcut` | — | `string` | Combinazione che apre il pannello (es. `F10`, `Ctrl+Shift+KeyP`). |
+| `set_panel_shortcut` | `shortcut: string` | `string` | Valida (un tasto F o almeno un modificatore), registra la nuova combo prima di lasciare la vecchia e la salva in `panel.json`. Errore se è già in uso. |
+| `get_panel_auto_open` / `set_panel_auto_open` | `enabled: boolean` | `bool` / `()` | Preferenza di apertura automatica del pannello all'avvio del gioco. |
+| `get_game_card` | — | `GameCard \| null` | Scheda del gioco corrente per il pannello. |
+| `get_notifications_muted` / `set_notifications_muted` | `muted: boolean` | `bool` / `()` | Silenzia i toast; emette `notifications-muted` verso l'overlay. |
+| `close_panel` | — | `()` | Chiude il pannello (Esc) e restituisce il focus all'emulatore. |
 | `simulate_achievement` | `cheevo: Achievement` | - | Emette `achievement-sent` (usato dalla Dashboard per provare i toast); aggiorna lo storico in memoria ma non scrive `history.json`. |
 | `simulate_game_status` | `status: GameStatus` | — | Emette `game-loaded`. |
 

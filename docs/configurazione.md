@@ -97,6 +97,22 @@ Scritto dal frontend (plugin-store).
 
 Significato dei campi e limiti in [frontend.md](frontend.md#impostazioni-dei-toast).
 
+## panel.json
+
+Scritto dal backend. Preferenze del pannello di gioco:
+
+```json
+{ "shortcut": "F10", "auto_open": false }
+```
+
+- `shortcut`: combinazione che apre il pannello. Un tasto F oppure una
+  combinazione con almeno un modificatore (`Ctrl`, `Alt`, `Shift`, `Super`),
+  con il nome del tasto come in `KeyboardEvent.code` (`Ctrl+Shift+KeyP`). Se il
+  valore salvato non è valido si torna a `F10`.
+- `auto_open`: apre il pannello da solo all'avvio del gioco. Default `false`.
+
+Si cambiano da **Impostazioni → Pannello di gioco**.
+
 ## history.json
 
 Scritto dal backend. Contiene gli ultimi 20 achievement sbloccati (stessa

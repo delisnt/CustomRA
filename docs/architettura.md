@@ -22,7 +22,7 @@ dover modificare l'emulatore: tutto passa dalla lettura del suo file di log.
 | HTTP | `reqwest` (timeout 10 s) |
 | API Win32 | crate `winapi` + `crypt32` (DPAPI) |
 
-## Le due finestre
+## Le finestre
 
 Definite in `src-tauri/tauri.conf.json`:
 
@@ -30,6 +30,7 @@ Definite in `src-tauri/tauri.conf.json`:
 |---|---|---|
 | `main` | `/` | Finestra normale (800×600), dashboard + impostazioni |
 | `overlay` | `/overlay` | Trasparente, senza decorazioni, senza ombra, sempre in primo piano, fuori dalla taskbar, click-through, non focusable |
+| `panel` | `/panel` | Trasparente, senza decorazioni, sempre in primo piano, fuori dalla taskbar, nascosta finché non si apre con la combo; interattiva e con focus solo da aperta |
 
 All'avvio, in `setup()` (`src-tauri/src/lib.rs`), all'overlay vengono applicati
 `set_ignore_cursor_events(true)` e `set_skip_taskbar(true)`.
@@ -40,9 +41,9 @@ riporta in primo piano la finestra `main` e termina.
 
 L'icona nella **tray** offre "Mostra RAbuddy" e "Esci". Chiudere la finestra
 principale la nasconde soltanto: l'app resta in background a seguire i log.
-Con un gioco in corso la finestra principale lascia il posto al pannello (combo configurabile, default F10):
-si nasconde all'avvio del gioco e torna a fine gioco solo se era visibile prima;
-"Mostra RAbuddy" apre il pannello invece della principale.
+Con un gioco in corso la finestra principale lascia il posto al pannello
+(vedi sotto): si nasconde all'avvio del gioco e torna a fine gioco solo se era
+visibile prima; "Mostra RAbuddy" apre il pannello invece della principale.
 L'avvio con Windows si attiva da **Impostazioni → Avvio**
 (`tauri-plugin-autostart`).
 
@@ -56,6 +57,31 @@ primo piano (`GetForegroundWindow`): se l'utente passa a un'altra applicazione
 l'overlay viene nascosto e ricompare quando torna al gioco. La finestra overlay
 è `focusable: false` (Win32 `WS_EX_NOACTIVATE`), quindi non può rubare il focus
 nemmeno quando viene mostrata.
+
+### Il pannello
+
+La finestra `panel` si apre con una **combinazione globale** (default `F10`,
+configurabile da Impostazioni → Pannello di gioco) registrata con
+`tauri-plugin-global-shortcut`. È un'altra finestra rispetto all'overlay: copre
+la client area dell'emulatore, riceve mouse e tastiera e prende il focus.
+
+- **Apertura**: solo con un gioco agganciato. Il backend ricorda la finestra
+  dell'emulatore (`panel_return_focus`) e toglie il click-through.
+- **Chiusura** (combo, Esc, clic sul velo o fine del gioco): click-through di
+  nuovo attivo e focus restituito all'emulatore con `SetForegroundWindow`. Il
+  risultato è verificato; se Windows rifiuta il cambio si riprova agganciandosi
+  alla coda di input della finestra in primo piano, e se l'handle ricordato non
+  vale più la finestra si cerca di nuovo dal bersaglio del gioco.
+- **Apertura automatica** all'avvio del gioco: preferenza spenta di default,
+  perché il gioco può andare in pausa.
+- **Guardie**: all'avvio del gioco il pannello non si apre, e la finestra
+  principale non si nasconde, se l'emulatore non è in primo piano o se Windows
+  segnala uno schermo intero Direct3D esclusivo (`SHQueryUserNotificationState`).
+  In quest'ultimo caso un toast invita a passare a finestra senza bordi; la
+  stessa guardia vale per la combo premuta a mano.
+- **Scheda del gioco**: titolo, progresso, obiettivi ancora da sbloccare (letti
+  dalla stessa risposta API del progresso), durata e sblocchi della sessione, e
+  "Silenzia notifiche" (vale fino a fine gioco).
 
 La webview ha una **CSP esplicita** in `tauri.conf.json`: `default-src 'self'`,
 immagini limitate ai domini RetroAchievements (badge e icone), `style-src` con
@@ -90,6 +116,10 @@ Eventi Tauri usati:
 | `game-completed` | watcher (ultimo obiettivo sbloccato) | Overlay (toast di completamento) |
 | `achievement-sent` | watcher / `simulate_achievement` | Overlay |
 | `watcher-status` | watcher | Dashboard (stato/errori degli emulatori) |
+| `panel-visibility` | pannello (apertura/chiusura) | Panel (rilegge combo e silenzioso a ogni apertura) |
+| `overlay-mode` | backend (la finestra principale cede il posto al pannello) | Overlay (toast "passato in overlay") |
+| `panel-blocked` | backend (pannello non apribile, schermo intero esclusivo) | Overlay (toast "Pannello non disponibile") |
+| `notifications-muted` | `set_notifications_muted` / fine gioco | Overlay (scarta i toast) e Panel |
 | `toast-settings-updated` | `saveToastSettings()` (frontend) | Overlay |
 
 ## Modello dati condiviso
@@ -160,6 +190,8 @@ Cose che il codice fa oggi e che chi lo tocca deve sapere:
 - **Nessun updater**: l'app non si aggiorna da sola. Serve una chiave di firma
   e un endpoint di release configurati (`tauri-plugin-updater`), quindi è un
   passo separato dalla build.
-- **Fullscreen esclusivo**: l'overlay è una normale finestra always-on-top.
-  Con il fullscreen esclusivo (non borderless) Windows può non disegnarlo sopra
-  il gioco; in quel caso usare il fullscreen borderless o la modalità finestra.
+- **Fullscreen esclusivo**: l'overlay e il pannello sono normali finestre
+  always-on-top. Con il fullscreen esclusivo (non borderless) Windows può non
+  disegnarli sopra il gioco; il pannello lo rileva e avvisa, ma il rilevamento
+  è un'euristica di Windows e può scattare anche con alcuni giochi in
+  fullscreen ottimizzato. Usare il fullscreen borderless o la modalità finestra.
