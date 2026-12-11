@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
 
@@ -163,6 +163,29 @@ fn default_kind() -> String {
     "retroarch".into()
 }
 
+/// Un obiettivo non ancora sbloccato, per la scheda del gioco.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct MissingAchievement {
+    pub id: i32,
+    pub title: String,
+    pub description: String,
+    pub points: i32,
+    /// URL completo dell'icona (vuoto se assente).
+    pub badge: String,
+}
+
+/// Scheda del gioco corrente mostrata dal pannello (sola lettura).
+#[derive(Serialize, Clone)]
+pub struct GameCard {
+    pub status: GameStatus,
+    /// Obiettivi ancora da sbloccare, nell'ordine del gioco.
+    pub missing: Vec<MissingAchievement>,
+    /// Secondi Unix del caricamento del gioco: il frontend ne ricava la durata.
+    pub started_at: u64,
+    /// Obiettivi sbloccati da quando il gioco è stato caricato.
+    pub session_unlocks: u32,
+}
+
 /// Il gioco in corso, come lo vede il pannello: serve a sapere se c'è qualcosa
 /// da mostrare e a quale finestra agganciarsi e restituire il focus.
 #[derive(Clone)]
@@ -177,6 +200,11 @@ pub struct AppState {
     pub panel_auto_open: AtomicBool,
     /// Combo che apre e chiude il pannello, come testo (vedi `panel.rs`).
     pub panel_shortcut: Mutex<String>,
+    /// Scheda del gioco corrente (`None` senza gioco).
+    pub game_card: Mutex<Option<GameCard>>,
+    /// Notifiche (toast di obiettivi e completamento) silenziate per questa
+    /// sessione di gioco: si riattivano da sole quando il gioco finisce.
+    pub notifications_muted: AtomicBool,
     /// Gioco agganciato in questo momento (`None` se non ce n'è).
     pub active_game: Mutex<Option<ActiveGame>>,
     /// La finestra principale è stata nascosta perché è partito un gioco: alla
@@ -214,6 +242,50 @@ pub struct WatcherStatus {
     pub message: String,
 }
 
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Nuova scheda per il gioco appena caricato.
+pub(crate) fn begin_game_card(
+    app: &AppHandle,
+    status: GameStatus,
+    missing: Vec<MissingAchievement>,
+) {
+    *app.state::<AppState>().game_card.lock().unwrap() = Some(GameCard {
+        status,
+        missing,
+        started_at: now_secs(),
+        session_unlocks: 0,
+    });
+}
+
+/// Registra uno sblocco: toglie l'obiettivo dai mancanti, aggiorna il
+/// progresso e conta lo sblocco della sessione.
+pub(crate) fn record_unlock(app: &AppHandle, achievement_id: i32, status: &GameStatus) {
+    if let Some(card) = app.state::<AppState>().game_card.lock().unwrap().as_mut() {
+        apply_unlock(card, achievement_id, status);
+    }
+}
+
+fn apply_unlock(card: &mut GameCard, achievement_id: i32, status: &GameStatus) {
+    card.missing.retain(|item| item.id != achievement_id);
+    card.status = status.clone();
+    card.session_unlocks += 1;
+}
+
+/// Fine del gioco: via la scheda e le notifiche tornano attive.
+pub(crate) fn clear_game_card(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    *state.game_card.lock().unwrap() = None;
+    state
+        .notifications_muted
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Credenziali correnti, come stringhe vuote quando assenti: chi chiama le API
 /// deve solo controllare che non siano vuote, senza gestire gli `Option`.
 pub(crate) fn current_credentials(app: &AppHandle) -> (String, String) {
@@ -243,5 +315,63 @@ pub(crate) fn remember_achievement(app: &AppHandle, achievement: &Achievement, p
                 log_line!("Salvataggio storico achievement fallito: {}", e);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod game_card_tests {
+    use super::*;
+
+    fn status(unlocked: u32) -> GameStatus {
+        GameStatus {
+            game_id: 1,
+            game_title: "Sonic".into(),
+            game_icon: String::new(),
+            unlocked,
+            total: 3,
+            hardcore: false,
+        }
+    }
+
+    fn missing(id: i32) -> MissingAchievement {
+        MissingAchievement {
+            id,
+            title: format!("Obiettivo {}", id),
+            description: String::new(),
+            points: 5,
+            badge: String::new(),
+        }
+    }
+
+    #[test]
+    fn uno_sblocco_toglie_l_obiettivo_e_aggiorna_il_progresso() {
+        let mut card = GameCard {
+            status: status(0),
+            missing: vec![missing(1), missing(2), missing(3)],
+            started_at: 0,
+            session_unlocks: 0,
+        };
+
+        apply_unlock(&mut card, 2, &status(1));
+
+        let ids: Vec<i32> = card.missing.iter().map(|m| m.id).collect();
+        assert_eq!(ids, vec![1, 3]);
+        assert_eq!(card.status.unlocked, 1);
+        assert_eq!(card.session_unlocks, 1);
+    }
+
+    #[test]
+    fn uno_sblocco_di_un_obiettivo_sconosciuto_conta_comunque() {
+        let mut card = GameCard {
+            status: status(0),
+            missing: vec![missing(1)],
+            started_at: 0,
+            session_unlocks: 0,
+        };
+
+        apply_unlock(&mut card, 99, &status(1));
+
+        assert_eq!(card.missing.len(), 1);
+        assert_eq!(card.session_unlocks, 1);
     }
 }

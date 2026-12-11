@@ -1,6 +1,6 @@
 //! Client e endpoint delle API RetroAchievements.
 
-use crate::state::{Achievement, Completion, UserStats};
+use crate::state::{Achievement, Completion, MissingAchievement, UserStats};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
@@ -17,6 +17,78 @@ struct UserProgressResponse {
     num_achievements: u32,
     #[serde(rename = "NumAwardedToUser")]
     num_awarded_to_user: u32,
+    /// Gli obiettivi del gioco, con le date di sblocco dell'utente. Senza
+    /// obiettivi l'API manda un array vuoto invece di una mappa.
+    #[serde(
+        rename = "Achievements",
+        default,
+        deserialize_with = "achievements_or_empty"
+    )]
+    achievements: Vec<GameAchievementRaw>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct GameAchievementRaw {
+    #[serde(rename = "ID")]
+    id: i32,
+    #[serde(rename = "Title", default)]
+    title: String,
+    #[serde(rename = "Description", default)]
+    description: String,
+    #[serde(rename = "Points", default)]
+    points: i32,
+    #[serde(rename = "BadgeName", default)]
+    badge: Option<String>,
+    #[serde(rename = "DisplayOrder", default)]
+    display_order: i32,
+    #[serde(rename = "DateEarned", default)]
+    date_earned: Option<String>,
+    #[serde(rename = "DateEarnedHardcore", default)]
+    date_earned_hardcore: Option<String>,
+}
+
+/// `Achievements` è una mappa id → obiettivo, ma per un gioco senza obiettivi
+/// l'API risponde `[]`: entrambe le forme diventano un vettore.
+fn achievements_or_empty<'de, D>(deserializer: D) -> Result<Vec<GameAchievementRaw>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    match value {
+        serde_json::Value::Object(map) => map
+            .into_values()
+            .map(|item| serde_json::from_value(item).map_err(serde::de::Error::custom))
+            .collect(),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// Progresso dell'utente su un gioco, con gli obiettivi ancora da sbloccare.
+pub(crate) struct GameProgress {
+    pub title: String,
+    pub icon: String,
+    pub unlocked: u32,
+    pub total: u32,
+    pub missing: Vec<MissingAchievement>,
+}
+
+/// Obiettivi senza sblocco (né normale né hardcore), nell'ordine del gioco.
+fn missing_achievements(items: Vec<GameAchievementRaw>) -> Vec<MissingAchievement> {
+    let mut missing: Vec<GameAchievementRaw> = items
+        .into_iter()
+        .filter(|item| item.date_earned.is_none() && item.date_earned_hardcore.is_none())
+        .collect();
+    missing.sort_by_key(|item| (item.display_order, item.id));
+    missing
+        .into_iter()
+        .map(|item| MissingAchievement {
+            id: item.id,
+            title: item.title,
+            description: item.description,
+            points: item.points,
+            badge: badge_url(item.badge).unwrap_or_default(),
+        })
+        .collect()
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -171,7 +243,7 @@ pub(crate) async fn get_game_progress(
     game_id: u32,
     api_key: &str,
     user: &str,
-) -> Result<(String, String, u32, u32), String> {
+) -> Result<GameProgress, String> {
     let url = format!(
         "https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?z={}&y={}&u={}&g={}",
         user, api_key, user, game_id
@@ -180,12 +252,13 @@ pub(crate) async fn get_game_progress(
 
     let icon_url = format!("https://media.retroachievements.org{}", data.image_icon);
 
-    Ok((
-        data.title,
-        icon_url,
-        data.num_awarded_to_user,
-        data.num_achievements,
-    ))
+    Ok(GameProgress {
+        title: data.title,
+        icon: icon_url,
+        unlocked: data.num_awarded_to_user,
+        total: data.num_achievements,
+        missing: missing_achievements(data.achievements),
+    })
 }
 
 /// `BadgeName` dell'API RA è solo il nome del file (es. "00083"): va
@@ -421,5 +494,52 @@ mod stats_tests {
         assert_eq!(stats.rank, None);
         assert_eq!(stats.total_ranked, None);
         assert!(stats.recent_completions.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod game_progress_tests {
+    use super::*;
+
+    fn parse(json: &str) -> UserProgressResponse {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn tiene_solo_gli_obiettivi_non_sbloccati_in_ordine() {
+        let data = parse(
+            r#"{"Title":"Sonic","ImageIcon":"/i.png","NumAchievements":4,"NumAwardedToUser":2,
+            "Achievements":{
+              "10":{"ID":10,"Title":"B","Description":"d","Points":10,"BadgeName":"001","DisplayOrder":2},
+              "11":{"ID":11,"Title":"A","Description":"d","Points":5,"BadgeName":"002","DisplayOrder":1},
+              "12":{"ID":12,"Title":"Fatto","Description":"d","Points":5,"BadgeName":"003","DisplayOrder":0,"DateEarned":"2026-01-01 10:00:00"},
+              "13":{"ID":13,"Title":"Hard","Description":"d","Points":5,"BadgeName":"004","DisplayOrder":3,"DateEarnedHardcore":"2026-01-01 10:00:00"}
+            }}"#,
+        );
+
+        let missing = missing_achievements(data.achievements);
+
+        let titles: Vec<&str> = missing.iter().map(|m| m.title.as_str()).collect();
+        assert_eq!(titles, vec!["A", "B"]);
+        assert_eq!(
+            missing[0].badge,
+            "https://media.retroachievements.org/Badge/002.png"
+        );
+    }
+
+    #[test]
+    fn un_gioco_senza_obiettivi_manda_un_array_vuoto() {
+        let data = parse(
+            r#"{"Title":"Demo","ImageIcon":"/i.png","NumAchievements":0,"NumAwardedToUser":0,"Achievements":[]}"#,
+        );
+        assert!(missing_achievements(data.achievements).is_empty());
+    }
+
+    #[test]
+    fn senza_il_campo_obiettivi_non_si_rompe() {
+        let data = parse(
+            r#"{"Title":"Demo","ImageIcon":"/i.png","NumAchievements":0,"NumAwardedToUser":0}"#,
+        );
+        assert!(data.achievements.is_empty());
     }
 }

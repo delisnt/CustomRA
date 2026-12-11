@@ -147,12 +147,7 @@ export type ToastPosition =
   | "bottom"
   | "left"
   | "right";
-export type ToastStyleKind =
-  | "classic"
-  | "ra"
-  | "ps4"
-  | "ps5"
-  | "xbox360";
+export type ToastStyleKind = "classic" | "ra" | "ps4" | "ps5" | "xbox360";
 
 export type ToastSettings = {
   style: ToastStyleKind;
@@ -187,6 +182,26 @@ export type ToastItem =
   | { kind: "game-status"; toastId: string; data: GameStatus }
   | { kind: "game-completed"; toastId: string; data: GameStatus }
   | { kind: "notice"; toastId: string; data: { title: string; text: string } };
+
+/// Obiettivo non ancora sbloccato, come lo manda il backend (`MissingAchievement`).
+export type MissingAchievement = {
+  id: number;
+  title: string;
+  description: string;
+  points: number;
+  /** URL completo dell'icona; stringa vuota se assente. */
+  badge: string;
+};
+
+/// Scheda del gioco corrente per il pannello (`GameCard` lato Rust).
+export type GameCard = {
+  status: GameStatus;
+  missing: MissingAchievement[];
+  /** Secondi Unix del caricamento del gioco. */
+  started_at: number;
+  /** Obiettivi sbloccati da quando il gioco è stato caricato. */
+  session_unlocks: number;
+};
 
 export type Achievements = {
   queue: ToastItem[];

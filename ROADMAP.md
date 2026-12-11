@@ -98,7 +98,7 @@ toast resta indipendente.
   Non aprire il pannello (e non nascondere la main) se il gioco è in fullscreen
   esclusivo o se la finestra dell'emulatore non è in primo piano: meglio un
   avviso "passa a borderless" che una schermata vuota.
-- [ ] **Scheda del gioco corrente** (M, P1)
+- [x] **Scheda del gioco corrente** (M, P1, fatto)
   Prima versione di sola lettura: titolo, barra `sbloccati/totali`, elenco degli
   obiettivi mancanti (da `GetGameInfoAndUserProgress`, già scaricato), sblocchi
   e durata della sessione, pulsante "silenzia notifiche".

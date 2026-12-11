@@ -28,7 +28,11 @@ const gameStatus: ToastItem = {
 };
 
 beforeEach(() => {
-  useStore.setState({ queue: [], settings: DEFAULT_TOAST_SETTINGS });
+  useStore.setState({
+    queue: [],
+    settings: DEFAULT_TOAST_SETTINGS,
+    muted: false,
+  });
 });
 
 describe("store della coda toast", () => {
@@ -57,6 +61,31 @@ describe("store della coda toast", () => {
     useStore.getState().pop();
 
     expect(useStore.getState().queue).toEqual([]);
+  });
+
+  it("silenziato scarta obiettivi e stato gioco ma non gli avvisi", () => {
+    useStore.getState().setMuted(true);
+
+    useStore.getState().add(achievement);
+    useStore.getState().add(gameStatus);
+    useStore.getState().add({
+      kind: "notice",
+      toastId: "toast-3",
+      data: { title: "Avviso", text: "Resta visibile" },
+    });
+
+    expect(useStore.getState().queue.map((item) => item.toastId)).toEqual([
+      "toast-3",
+    ]);
+  });
+
+  it("riattivato accoda di nuovo", () => {
+    useStore.getState().setMuted(true);
+    useStore.getState().setMuted(false);
+
+    useStore.getState().add(achievement);
+
+    expect(useStore.getState().queue).toHaveLength(1);
   });
 
   it("aggiorna le impostazioni", () => {

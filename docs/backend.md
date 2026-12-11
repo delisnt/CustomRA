@@ -147,7 +147,8 @@ Quando il trigger di progresso scatta con un `pending_game_id`, il backend:
 
 1. legge credenziali e id gioco;
 2. chiama `get_game_progress` (se le credenziali ci sono);
-3. sincronizza la posizione dell'overlay;
+4. crea la scheda del gioco (`GameCard`: obiettivi mancanti, inizio sessione) per il pannello;
+5. emette `game-loaded` con `GameStatus` e salva lo stato in `active_status`.
 4. emette `game-loaded` con `GameStatus` e salva lo stato in `active_status`.
 
 Quando una riga contiene `Awarding achievement`, il backend estrae l'id,
@@ -205,7 +206,7 @@ secondo tra una e l'altra, come chiede RetroAchievements.
 
 | Endpoint | Usato per | URL |
 |---|---|---|
-| `API_GetGameInfoAndUserProgress.php` | titolo gioco, icona, achievement sbloccati/totali | `?z=<user>&y=<key>&u=<user>&g=<game_id>` |
+| `API_GetGameInfoAndUserProgress.php` | titolo gioco, icona, achievement sbloccati/totali, elenco degli obiettivi (quelli senza data di sblocco alimentano la scheda del pannello) | `?z=<user>&y=<key>&u=<user>&g=<game_id>` |
 | `API_GetAchievementUnlocks.php` | dettagli dell'achievement sbloccato | `?z=<user>&y=<key>&a=<id>&c=1` |
 | `API_GetUserSummary.php` | avatar, punti, punti veri, rank e totale classificati | `?z=<user>&y=<key>&u=<user>&g=0&a=0` |
 | `API_GetUserAwards.php` | giochi completati/battuti e ultimi completamenti | `?z=<user>&y=<key>&u=<user>` |

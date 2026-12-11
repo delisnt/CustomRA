@@ -299,3 +299,26 @@ pub fn set_panel_auto_open(app: AppHandle, enabled: bool) -> Result<(), String> 
 pub fn close_panel(app: tauri::AppHandle) {
     crate::panel::close(&app, true);
 }
+
+/// Scheda del gioco corrente per il pannello (`None` senza gioco).
+#[tauri::command]
+pub fn get_game_card(state: tauri::State<AppState>) -> Option<crate::state::GameCard> {
+    state.game_card.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn get_notifications_muted(state: tauri::State<AppState>) -> bool {
+    state
+        .notifications_muted
+        .load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Silenzia o riattiva i toast di obiettivi e completamento. L'evento arriva
+/// all'overlay, che è un'altra finestra.
+#[tauri::command]
+pub fn set_notifications_muted(app: AppHandle, state: tauri::State<AppState>, muted: bool) {
+    state
+        .notifications_muted
+        .store(muted, std::sync::atomic::Ordering::Relaxed);
+    let _ = app.emit("notifications-muted", muted);
+}
