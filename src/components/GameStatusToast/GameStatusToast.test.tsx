@@ -99,6 +99,54 @@ describe("GameStatusToast", () => {
     ).toBeInTheDocument();
   });
 
+  it("mostra il platino e il riflesso quando il gioco è completato", () => {
+    const { container } = render(
+      <GameStatusToast
+        {...game}
+        unlocked={40}
+        total={40}
+        completed
+        settings={settings("classic")}
+        disableEntryAnimation
+      />,
+    );
+
+    // Icona del gioco + platino sovrapposto.
+    expect(container.querySelectorAll("img")).toHaveLength(2);
+    expect(container.querySelector(".toast-platinum")).not.toBeNull();
+    expect(container.querySelector(".toast-shine")).not.toBeNull();
+  });
+
+  it("non mostra il platino sul semplice progresso", () => {
+    const { container } = render(
+      <GameStatusToast
+        {...game}
+        settings={settings("classic")}
+        disableEntryAnimation
+      />,
+    );
+
+    expect(container.querySelector(".toast-platinum")).toBeNull();
+    expect(container.querySelector(".toast-shine")).toBeNull();
+  });
+
+  it("mostra il platino anche senza icona del gioco", () => {
+    const { container } = render(
+      <GameStatusToast
+        {...game}
+        game_icon=""
+        unlocked={40}
+        total={40}
+        completed
+        settings={settings("classic")}
+        disableEntryAnimation
+      />,
+    );
+
+    expect(container.querySelectorAll("img")).toHaveLength(1);
+    expect(container.querySelector(".toast-platinum")).not.toBeNull();
+  });
+
   it("mostra il badge hardcore", () => {
     render(
       <GameStatusToast

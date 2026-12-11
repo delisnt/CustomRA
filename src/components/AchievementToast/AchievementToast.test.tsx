@@ -122,6 +122,28 @@ describe("AchievementToast", () => {
     expect(toast.style.getPropertyValue("--toast-accent")).toBe("#2f8ad6");
   });
 
+  it("mostra il riflesso solo per gli obiettivi oro", () => {
+    const { container, rerender } = render(
+      <AchievementToast
+        {...achievement}
+        points={10}
+        settings={settings("classic")}
+        disableEntryAnimation
+      />,
+    );
+    expect(container.querySelector(".toast-shine")).toBeNull();
+
+    rerender(
+      <AchievementToast
+        {...achievement}
+        points={25}
+        settings={settings("classic")}
+        disableEntryAnimation
+      />,
+    );
+    expect(container.querySelector(".toast-shine")).not.toBeNull();
+  });
+
   it("scala la dimensione del toast e del badge con fontSize", () => {
     const { container } = render(
       <AchievementToast
