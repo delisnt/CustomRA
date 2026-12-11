@@ -10,6 +10,7 @@ use crate::state::{
     begin_game_card, clear_game_card, current_credentials, record_unlock, remember_achievement,
     ActiveGame, AppState, GameStatus, MissingAchievement, WatcherStatus, WindowTarget,
 };
+use crate::win32::find_target_window;
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
@@ -41,6 +42,11 @@ const GAME_COMPLETED_EVENT: &str = "game-completed";
 /// Quanti id di achievement ricordare per non duplicare i toast quando il log
 /// viene riletto (rotazione, troncamento o errore di lettura).
 const RECENT_AWARD_LIMIT: usize = 128;
+
+/// Quanti byte del fondo del log leggere all'avvio per capire se c'è già una
+/// sessione in corso (RAbuddy può partire dopo l'emulatore). Quattro megabyte
+/// coprono ampiamente una sessione anche quando il log viene accodato.
+const RECOVERY_TAIL_BYTES: u64 = 4 * 1024 * 1024;
 
 fn emit_watcher_status(
     app: &AppHandle,
@@ -445,6 +451,60 @@ fn watch_log(
     let mut recent_awards: VecDeque<u32> = VecDeque::new();
     let mut last_sync = Instant::now();
 
+    // RAbuddy può partire a partita già iniziata (riavvio o aggiornamento): il
+    // log non riceverà un nuovo "Game loaded", quindi la sessione va
+    // ricostruita dal fondo. Niente apertura automatica né finestra principale
+    // nascosta, e niente toast per gli sblocchi già avvenuti.
+    let tracked_card = app.state::<AppState>().game_card.lock().unwrap().clone();
+    if find_target_window(&target).is_some() {
+        if let Some(recovered) = recover_session(&log_path, RECOVERY_TAIL_BYTES) {
+            if let Some(card) = tracked_card
+                .as_ref()
+                .filter(|card| card.status.game_id == recovered.game_id)
+            {
+                // Watcher riavviato a partita in corso: conserva la scheda e
+                // riprendi solo il contatore degli sblocchi.
+                active_status = Some(card.status.clone());
+            } else if tracked_card.is_none() {
+                let (status, missing) = load_game_status(
+                    &app,
+                    rt,
+                    &emulator_id,
+                    &emulator,
+                    &log_path,
+                    recovered.game_id,
+                    recovered.hardcore,
+                );
+                // Prima la scheda: se il pannello si apre subito ha già i dati.
+                begin_game_card(&app, status.clone(), missing);
+                panel::attach_active_game(
+                    &app,
+                    ActiveGame {
+                        target: target.clone(),
+                    },
+                );
+                let _ = app.emit(GAME_PROGRESS_EVENT, status.clone());
+                active_status = Some(status);
+                log_line!(
+                    "Sessione già in corso rilevata: gioco {}",
+                    recovered.game_id
+                );
+            }
+
+            if active_status.is_some() {
+                // Le righe del fondo sono già state lette: riparti dopo di
+                // esse, altrimenti un "Game loaded" appena scritto verrebbe
+                // processato una seconda volta.
+                let _ = reader.seek(SeekFrom::Start(recovered.scanned_to));
+                // Semina la deduplica: una rilettura del log non deve
+                // rimandare i toast di sblocchi già premiati.
+                for id in recovered.awarded {
+                    let _ = already_awarded(&mut recent_awards, id);
+                }
+            }
+        }
+    }
+
     loop {
         // Config modificata e watcher riavviati: questo thread e' obsoleto.
         if is_stale(&app, generation) {
@@ -717,6 +777,69 @@ fn find_id(line: &str) -> Option<u32> {
         .ok()
 }
 
+/// Stato ricavato dal fondo del log quando RAbuddy parte a partita già
+/// iniziata: l'ultimo gioco caricato (se non seguito da un'uscita) e gli
+/// achievement già premiati, per non duplicarne i toast.
+#[derive(Debug, PartialEq)]
+struct RecoveredSession {
+    game_id: u32,
+    hardcore: bool,
+    awarded: Vec<u32>,
+    /// Fine del file al momento della lettura: il watcher riparte da qui per
+    /// non riprocessare le righe già viste (niente toast doppi all'avvio).
+    scanned_to: u64,
+}
+
+/// Legge la coda del log e ricostruisce la sessione in corso. `tail_bytes`
+/// limita la lettura: se il caricamento del gioco è più indietro, non c'è
+/// sessione da recuperare (il prossimo "Game loaded" farà partire tutto).
+fn recover_session(log_path: &str, tail_bytes: u64) -> Option<RecoveredSession> {
+    let mut file = File::open(log_path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let start = len.saturating_sub(tail_bytes);
+    file.seek(SeekFrom::Start(start)).ok()?;
+
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+
+    let mut lines = text.split('\n');
+    if start > 0 {
+        // Il taglio può cadere a metà riga: la prima è inaffidabile.
+        lines.next();
+    }
+
+    let mut loaded: Option<(u32, bool)> = None;
+    let mut awarded: VecDeque<u32> = VecDeque::new();
+    for line in lines {
+        if line.contains("loaded") && line.contains("Game ") {
+            if let Some((game_id, hardcore)) = parse_game_loaded(line) {
+                loaded = Some((game_id, hardcore));
+            }
+        }
+        if is_game_unload(line) {
+            loaded = None;
+        }
+        if line.contains("Awarding achievement") {
+            if let Some(id) = find_id(line) {
+                if !awarded.contains(&id) {
+                    awarded.push_back(id);
+                    if awarded.len() > RECENT_AWARD_LIMIT {
+                        awarded.pop_front();
+                    }
+                }
+            }
+        }
+    }
+
+    loaded.map(|(game_id, hardcore)| RecoveredSession {
+        game_id,
+        hardcore,
+        awarded: awarded.into_iter().collect(),
+        scanned_to: len,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -879,5 +1002,83 @@ mod tests {
         assert!(should_reopen(Some(1), 1, 40, 50));
         assert!(!should_reopen(Some(1), 1, 100, 50));
         assert!(!should_reopen(None, 1, 100, 50));
+    }
+
+    fn write_temp_log(name: &str, contents: &[u8]) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "rabuddy_recover_{}_{}.log",
+            std::process::id(),
+            name
+        ));
+        std::fs::write(&path, contents).unwrap();
+        path
+    }
+
+    #[test]
+    fn ricostruisce_la_sessione_dal_fondo_del_log() {
+        let path = write_temp_log(
+            "sessione",
+            b"Game 1 loaded\nGame unloaded\nGame 42 loaded, hardcore enabled\nAwarding achievement 7: First\n",
+        );
+        let recovered = recover_session(path.to_str().unwrap(), 1024).unwrap();
+
+        assert_eq!(recovered.game_id, 42);
+        assert!(recovered.hardcore);
+        assert_eq!(recovered.awarded, vec![7]);
+        assert_eq!(
+            recovered.scanned_to,
+            std::fs::metadata(&path).unwrap().len()
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn un_gioco_chiuso_non_lascia_una_sessione() {
+        let path = write_temp_log("chiuso", b"Game 42 loaded\nGame unloaded\n");
+
+        assert_eq!(recover_session(path.to_str().unwrap(), 1024), None);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn gli_sblocchi_nel_fondo_non_si_duplicano() {
+        let path = write_temp_log(
+            "dedup",
+            b"Game 42 loaded\nAwarding achievement 7: First\nAwarding achievement 7: First\nAwarding achievement 8: Second\n",
+        );
+        let recovered = recover_session(path.to_str().unwrap(), 1024).unwrap();
+
+        assert_eq!(recovered.awarded, vec![7, 8]);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn il_taglio_della_coda_salta_la_prima_riga_incompleta() {
+        // La coda parte dentro la riga di "Game 99": viene scartata, ma il
+        // caricamento successivo resta leggibile.
+        let path = write_temp_log("taglio", b"Game 99 loaded\nGame 42 loaded\n");
+        let recovered = recover_session(path.to_str().unwrap(), 16).unwrap();
+
+        assert_eq!(recovered.game_id, 42);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn un_log_senza_gioco_caricato_non_ha_sessione() {
+        let path = write_temp_log("vuoto", b"Loading shaders...\n");
+
+        assert_eq!(recover_session(path.to_str().unwrap(), 1024), None);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn un_log_inesistente_non_ha_sessione() {
+        let path = std::env::temp_dir().join(format!(
+            "rabuddy_recover_assente_{}.log",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(recover_session(path.to_str().unwrap(), 1024), None);
     }
 }
