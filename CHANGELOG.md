@@ -8,6 +8,21 @@ segue [SemVer](https://semver.org/lang/it/).
 
 ### Aggiunto
 
+- **Pannello di gioco** con combinazione globale (default `F10`, configurabile
+  da Impostazioni → Pannello di gioco): si apre sopra l'emulatore, si chiude con
+  la stessa combo, Esc o un clic, e restituisce il focus al gioco. Mostra
+  progresso, obiettivi ancora da sbloccare, durata e sblocchi della sessione e
+  un pulsante per silenziare i toast fino a fine gioco.
+- Apertura automatica del pannello all'avvio del gioco (spenta di default).
+- Il pannello non si apre, e la finestra principale non si nasconde, se
+  l'emulatore non è in primo piano o è in schermo intero esclusivo: in quel caso
+  un toast invita a passare a finestra senza bordi.
+- Toast "RAbuddy è passato in overlay" quando la finestra principale cede il
+  posto al pannello.
+- Toast con movimento proprio per ogni stile, scorrimento della coda quando un
+  toast scade e arrivi simultanei scaglionati.
+- Momento del 100%: platino sull'icona del gioco, alone sulla card e riflesso
+  diagonale per oro e platino.
 - Colori dei toast personalizzabili per tutti gli stili: sfondo, testo e colore
   d'accento (barra laterale PS4/Xbox 360, etichette PS4/PS5, punti e
   gamerscore). Scegliendo uno stile si parte dalla sua tavolozza, con un
@@ -25,6 +40,9 @@ segue [SemVer](https://semver.org/lang/it/).
 
 ### Modificato
 
+- Con un gioco in corso la finestra principale lascia il posto al pannello e
+  torna a fine gioco solo se era visibile prima; "Mostra RAbuddy" dalla tray
+  apre il pannello.
 - L'app si chiama **RAbuddy** (era customRA): nuovo `identifier`
   `com.danie.rabuddy` e nuova cartella dati. Al primo avvio i file della vecchia
   identità vengono copiati automaticamente, credenziali comprese.

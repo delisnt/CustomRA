@@ -92,7 +92,7 @@ function AchievementToastContainer({
   return (
     <motion.div
       ref={ref}
-      layout
+      layout={!reduceMotion}
       initial={initial}
       animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
       exit={

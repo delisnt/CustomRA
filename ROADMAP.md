@@ -26,7 +26,7 @@ L (3+ giorni).
 - [ ] **Valutare la firma del binario** (L, costo esterno)
   Senza certificato di code signing Windows mostra "editore sconosciuto" in
   SmartScreen. Non blocca la release, ma va deciso consapevolmente.
-- [ ] **Rilettura finale di README, CHANGELOG e docs** (S)
+- [x] **Rilettura finale di README, CHANGELOG e docs** (S, fatto)
   Verificare che descrivano la versione che si pubblica.
 - [ ] **Pubblicare** (S)
   `git tag v0.1.0 && git push origin v0.1.0`; la CI crea la draft con
@@ -118,8 +118,9 @@ che la scheda di sola lettura è stabile.
   Ci sono test su parsing e trigger; mancano casi di rotazione/cambio identità
   del log visti insieme e watcher che riparte dopo il salvataggio.
 - [ ] **Accessibilità** (S, P2)
-  Rispettare `prefers-reduced-motion` nelle animazioni Framer Motion; controllo
-  del contrasto nei temi dei toast.
+  `prefers-reduced-motion` è rispettato (ingresso, uscita e scorrimento della
+  coda, più le animazioni CSS). Resta il controllo del contrasto nei temi dei
+  toast.
 - [ ] **Tempi e affidabilità della CI** (S, P2)
   Il job `build` compila l'app a ogni push: valutare se limitarlo a `main` e
   alle PR che toccano `src-tauri/` o `package.json`.

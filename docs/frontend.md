@@ -20,6 +20,7 @@ src/
 ├── hooks/                   listener eventi Tauri e timer
 ├── pages/
 │   ├── Overlay.tsx          pagina della finestra overlay
+│   ├── Panel.tsx            pannello di gioco (scheda, silenzia notifiche)
 │   └── SettingsPage.tsx     sezione Impostazioni della dashboard
 └── components/
     ├── Dashboard/
@@ -30,7 +31,9 @@ src/
     ├── ToastPreview/
     ├── ToastQueue/
     ├── AchievementToast/
-    └── GameStatusToast/
+    ├── GameStatusToast/
+    ├── NoticeToast/         avvisi dell'app nell'overlay
+    └── PanelSettings/       combo e apertura automatica del pannello
 ```
 
 ## Routing
@@ -41,9 +44,10 @@ src/
 |---|---|
 | `/` | `Dashboard` |
 | `/overlay` | `Overlay` |
+| `/panel` | `Panel` |
 
-La finestra `main` di Tauri apre `/`, la finestra `overlay` apre `/overlay`
-(vedi `tauri.conf.json`).
+La finestra `main` di Tauri apre `/`, la finestra `overlay` apre `/overlay` e
+la finestra `panel` apre `/panel` (vedi `tauri.conf.json`).
 
 ## Componenti
 
@@ -58,14 +62,19 @@ Dashboard
     │   └── ToastPreview      anteprima statica dei toast
     ├── EmulatorSettingsForm percorso log, bersaglio, rilevamento automatico, prova aggancio
     ├── StartupSettings       avvio automatico con Windows
+    ├── PanelSettings         combinazione per aprire il pannello + apertura automatica
     └── LogSettings           apre la cartella dei log
 
 Overlay
 └── ToastQueue               coda animata (Framer Motion / AnimatePresence)
     ├── AchievementToast
     │   └── AchievementToastContainer + tema da toastThemes
-    └── GameStatusToast
-        └── AchievementToastContainer + tema da toastThemes
+    ├── GameStatusToast
+    │   └── AchievementToastContainer + tema da toastThemes
+    └── NoticeToast          titolo + testo, tema di GameStatusToast
+
+Panel                        scheda del gioco: progresso, obiettivi mancanti,
+                             sessione, "Silenzia notifiche"
 ```
 
 ## Aspetto della GUI
@@ -180,6 +189,8 @@ Dashboard lo legge con `get_achievement_history`.
 | `useAchievement` | Overlay | ascolta `achievement-sent` e accoda il toast |
 | `useGameStatus` | Overlay | ascolta `game-loaded` e accoda il toast |
 | `useGameCompleted` | Overlay | ascolta `game-completed` e accoda un toast "gioco completato" |
+| `useOverlayNotice` | Overlay | ascolta `overlay-mode` e `panel-blocked` e accoda un avviso |
+| `useNotificationsMuted` | Overlay | tiene allineato il flag `muted` dello store con il backend; con `muted` lo store scarta tutto tranne gli avvisi |
 | `useToastSettingsSync` | Overlay | carica `toastSettings` da `settings.json` all'avvio e ascolta `toast-settings-updated` |
 | `useToastAutoDismiss` | Overlay | un solo timer legato al toast in testa: dopo `durationMs` fa `pop()` |
 

@@ -1,6 +1,6 @@
 # Documentazione RAbuddy
 
-**Custom Retro Achievements** è un overlay desktop per
+**RAbuddy** è un overlay desktop per
 [RetroAchievements](https://retroachievements.org/): legge il log
 dell'emulatore, riconosce il caricamento di un gioco e lo sblocco di un
 achievement, interroga le API di RetroAchievements e mostra un toast in stile
